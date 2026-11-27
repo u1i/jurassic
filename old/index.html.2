@@ -1,0 +1,3667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jurassic Zone</title>
+  <style>
+    :root {
+      --panel-bg: rgba(14, 20, 18, 0.76);
+      --panel-border: rgba(196, 218, 184, 0.22);
+      --accent: #a5d67f;
+      --accent-warm: #e8b86d;
+      --text: #eef3ea;
+      --muted: #a6b5a0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f1715;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--text);
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+    }
+
+    .hud-header {
+      position: fixed;
+      top: 18px;
+      left: 22px;
+      z-index: 10;
+      pointer-events: none;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+    }
+
+    .hud-header h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      line-height: 1.15;
+    }
+
+    .controls-panel {
+      position: fixed;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+      width: 172px;
+      padding: 8px 9px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+
+    .btn-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+    }
+
+    .btn-group.three-col {
+      grid-template-columns: 1fr 1fr 1fr;
+    }
+
+    .divider {
+      width: 100%;
+      height: 1px;
+      background: rgba(255, 255, 255, 0.12);
+      margin: 1px 0;
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 4px 6px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+      text-align: center;
+    }
+
+    button:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.28);
+      transform: translateY(-1px);
+    }
+
+    button.active {
+      background: rgba(165, 214, 127, 0.22);
+      border-color: var(--accent);
+      color: #dff7cb;
+    }
+
+    button.action-btn {
+      background: rgba(232, 184, 109, 0.18);
+      border-color: rgba(232, 184, 109, 0.45);
+      color: #ffe3b8;
+    }
+
+    button.action-btn:hover {
+      background: rgba(232, 184, 109, 0.30);
+      border-color: var(--accent-warm);
+    }
+
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.68rem;
+      color: var(--muted);
+      padding: 1px 2px 0;
+    }
+
+    input[type="range"] {
+      width: 108px;
+      height: 14px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .hint-badge {
+      position: fixed;
+      bottom: 14px;
+      left: 20px;
+      z-index: 10;
+      font-size: 0.68rem;
+      color: var(--muted);
+      background: var(--panel-bg);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--panel-border);
+      padding: 5px 10px;
+      border-radius: 8px;
+      line-height: 1.35;
+      pointer-events: none;
+    }
+
+    @media (max-width: 760px) {
+      .hint-badge { display: none; }
+      .controls-panel {
+        right: 8px;
+        top: auto;
+        bottom: 10px;
+        transform: none;
+        width: 154px;
+        padding: 6px 7px;
+        gap: 4px;
+      }
+      button { padding: 4px 5px; font-size: 0.64rem; }
+    }
+  </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-header">
+    <h1>Jurassic Zone</h1>
+  </div>
+
+  <div class="hint-badge">
+    Drag to orbit &bull; Scroll to zoom &bull; Click any dino
+  </div>
+
+  <div class="controls-panel">
+    <div class="btn-group" id="mode-group">
+      <button data-mode="roam" class="active">Roam</button>
+      <button data-mode="walk">Walk</button>
+      <button data-mode="graze">Graze</button>
+      <button data-mode="idle">Idle</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="btn-group">
+      <button id="bellow-btn" class="action-btn">Bellow</button>
+      <button id="greet-btn" class="action-btn">Greet Rex</button>
+      <button id="focus-btn">Focus: All</button>
+      <button id="follow-btn" class="active">Follow</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="btn-group three-col" id="light-group">
+      <button data-light="golden" class="active">Golden</button>
+      <button data-light="midday">Midday</button>
+      <button data-light="mist">Mist</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="slider-wrap">
+      <span>Pace</span>
+      <input id="speed-slider" type="range" min="0.2" max="2.0" step="0.05" value="1.0" />
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. SCENE, RENDERER, CAMERA & LIGHTING
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0xd8b48a, 0.0115);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.25, 260);
+    camera.position.set(13.5, 6.2, 12.5);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.maxPolarAngle = Math.PI * 0.492;
+    controls.minDistance = 4.0;
+    controls.maxDistance = 58.0;
+    controls.target.set(0, 3.6, 0.8);
+
+    // Sky dome shader
+    const skyUniforms = {
+      topColor:    { value: new THREE.Color(0x375d7a) },
+      midColor:    { value: new THREE.Color(0xc98f63) },
+      bottomColor: { value: new THREE.Color(0xecc694) },
+      sunDir:      { value: new THREE.Vector3(0.65, 0.28, -0.70).normalize() },
+      sunColor:    { value: new THREE.Color(0xffe1a8) }
+    };
+
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: skyUniforms,
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 midColor;
+        uniform vec3 bottomColor;
+        uniform vec3 sunDir;
+        uniform vec3 sunColor;
+        varying vec3 vWorldPos;
+        void main() {
+          vec3 dir = normalize(vWorldPos);
+          float h = clamp(dir.y, -0.15, 1.0);
+          vec3 col = mix(bottomColor, midColor, smoothstep(-0.08, 0.22, h));
+          col = mix(col, topColor, smoothstep(0.18, 0.82, h));
+          float sunAmt = max(dot(dir, sunDir), 0.0);
+          col += sunColor * pow(sunAmt, 18.0) * 0.42;
+          col += sunColor * pow(sunAmt, 320.0) * 1.35;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(190, 36, 24), skyMat);
+    scene.add(skyDome);
+
+    // Lights
+    const hemiLight = new THREE.HemisphereLight(0xffe4c4, 0x3f5438, 0.85);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xffcf96, 2.55);
+    sunLight.position.set(28, 19, -26);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 4;
+    sunLight.shadow.camera.far = 95;
+    const sc = 26;
+    sunLight.shadow.camera.left = -sc;
+    sunLight.shadow.camera.right = sc;
+    sunLight.shadow.camera.top = sc;
+    sunLight.shadow.camera.bottom = -sc;
+    sunLight.shadow.bias = -0.00045;
+    sunLight.shadow.normalBias = 0.028;
+    scene.add(sunLight);
+    scene.add(sunLight.target);
+
+    const rimLight = new THREE.DirectionalLight(0x9bc4e2, 0.65);
+    rimLight.position.set(-20, 12, 22);
+    scene.add(rimLight);
+
+    const LIGHTING_PRESETS = {
+      golden: {
+        top: 0x375d7a, mid: 0xc98f63, bottom: 0xecc694, fog: 0xd8b48a, fogDensity: 0.0115,
+        sunPos: [28, 19, -26], sunCol: 0xffcf96, sunInt: 2.55,
+        hemiSky: 0xffe4c4, hemiGnd: 0x3f5438, hemiInt: 0.85, exposure: 1.08
+      },
+      midday: {
+        top: 0x2d6da8, mid: 0x7cb2dc, bottom: 0xcfe4f0, fog: 0xc3dce8, fogDensity: 0.0075,
+        sunPos: [18, 38, 16], sunCol: 0xfff6e5, sunInt: 2.85,
+        hemiSky: 0xd9eeff, hemiGnd: 0x4b633c, hemiInt: 1.05, exposure: 1.0
+      },
+      mist: {
+        top: 0x4b5c6e, mid: 0x8fa3ad, bottom: 0xc6d3d4, fog: 0xbac8c9, fogDensity: 0.0185,
+        sunPos: [-26, 13, -22], sunCol: 0xffdfc2, sunInt: 1.65,
+        hemiSky: 0xcbdbe0, hemiGnd: 0x38493c, hemiInt: 1.0, exposure: 1.12
+      }
+    };
+
+    function applyLightingPreset(name) {
+      const p = LIGHTING_PRESETS[name] || LIGHTING_PRESETS.golden;
+      skyUniforms.topColor.value.setHex(p.top);
+      skyUniforms.midColor.value.setHex(p.mid);
+      skyUniforms.bottomColor.value.setHex(p.bottom);
+      sunLight.position.set(...p.sunPos);
+      skyUniforms.sunDir.value.copy(sunLight.position).normalize();
+      sunLight.color.setHex(p.sunCol);
+      sunLight.intensity = p.sunInt;
+      hemiLight.color.setHex(p.hemiSky);
+      hemiLight.groundColor.setHex(p.hemiGnd);
+      hemiLight.intensity = p.hemiInt;
+      scene.fog.color.setHex(p.fog);
+      scene.fog.density = p.fogDensity;
+      renderer.toneMappingExposure = p.exposure;
+    }
+
+    // =========================================================================
+    // 2. PROCEDURAL SKIN & ENVIRONMENT TEXTURES
+    // =========================================================================
+    function hash2(x, y) {
+      const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+      return n - Math.floor(n);
+    }
+
+    function createSkinTextures() {
+      const size = 512;
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = size;
+      bumpCanvas.height = size;
+      const bCtx = bumpCanvas.getContext('2d');
+      const img = bCtx.createImageData(size, size);
+      const data = img.data;
+
+      // Tileable cellular Voronoi reptile osteoderm/pebble scales + fine skin creases
+      const cells = 34;
+      const pts = [];
+      for (let cy = 0; cy < cells; cy++) {
+        for (let cx = 0; cx < cells; cx++) {
+          pts.push({
+            x: cx + 0.18 + 0.64 * hash2(cx + 3, cy + 7),
+            y: cy + 0.18 + 0.64 * hash2(cx + 19, cy + 41)
+          });
+        }
+      }
+
+      for (let py = 0; py < size; py++) {
+        const gy = (py / size) * cells;
+        const iy = Math.floor(gy);
+        for (let px = 0; px < size; px++) {
+          const gx = (px / size) * cells;
+          const ix = Math.floor(gx);
+
+          let d1 = 99, d2 = 99;
+          for (let oy = -1; oy <= 1; oy++) {
+            for (let ox = -1; ox <= 1; ox++) {
+              const wx = (ix + ox + cells) % cells;
+              const wy = (iy + oy + cells) % cells;
+              const pt = pts[wy * cells + wx];
+              const dx = (ix + ox + (pt.x - wx)) - gx;
+              const dy = (iy + oy + (pt.y - wy)) - gy;
+              const d = Math.sqrt(dx * dx + dy * dy);
+              if (d < d1) {
+                d2 = d1;
+                d1 = d;
+              } else if (d < d2) {
+                d2 = d;
+              }
+            }
+          }
+
+          // Scale dome + crease
+          const edge = Math.min(1.0, (d2 - d1) * 2.8);
+          const dome = Math.pow(edge, 0.55);
+          // Subtle skin folds running circumferentially
+          const wrinkle = 0.5 + 0.5 * Math.sin((py / size) * Math.PI * 28.0 + Math.sin((px / size) * Math.PI * 6.0) * 1.4);
+          const val = Math.floor(Math.max(0, Math.min(255, (dome * 0.78 + wrinkle * 0.22) * 255)));
+
+          const idx = (py * size + px) * 4;
+          data[idx] = val;
+          data[idx + 1] = val;
+          data[idx + 2] = val;
+          data[idx + 3] = 255;
+        }
+      }
+      bCtx.putImageData(img, 0, 0);
+
+      const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+      bumpTex.wrapS = THREE.RepeatWrapping;
+      bumpTex.wrapT = THREE.RepeatWrapping;
+      bumpTex.repeat.set(9, 4);
+
+      return { bumpTex };
+    }
+
+    const { bumpTex } = createSkinTextures();
+
+    // =========================================================================
+    // 3. PREHISTORIC JURASSIC ENVIRONMENT
+    // =========================================================================
+    const POND_CENTER = new THREE.Vector2(0, 0);
+    const POND_RADIUS = 6.2;
+    const ROAM_RADIUS = 13.2;
+    const TREX_ROAM_RADIUS = 15.8;
+    const MEADOW_FLAT_RADIUS = 19.6;
+
+    // Sleeping Triceratops world rest spot & collision hull spheres (so no dino ever walks over it!)
+    const TRIC_POS = new THREE.Vector3(11.0, 0, -7.2);
+    const TRIC_YAW = 0.92;
+    const TRIC_COLLIDERS = [
+      { x: 13.2, z: -5.5, r: 3.1 }, // Horns, beak & wide frill
+      { x: 11.0, z: -7.2, r: 3.3 }, // Heavy sleeping barrel torso
+      { x:  8.4, z: -9.1, r: 2.7 }  // Resting tail
+    ];
+
+    function getTerrainHeight(x, z) {
+      const distPond = Math.hypot(x - POND_CENTER.x, z - POND_CENTER.y);
+      // Keep the clearing & detour meadow (radius 13.2..19.6) gentle and flat so sleeping & walking dinos sit cleanly
+      const distTrack = distPond < ROAM_RADIUS
+        ? ROAM_RADIUS - distPond
+        : Math.max(0, distPond - MEADOW_FLAT_RADIUS);
+      const trackFlatten = THREE.MathUtils.smoothstep(distTrack, 1.4, 5.2);
+
+      // Pond basin depression
+      const pondDepth = -0.82 * (1.0 - THREE.MathUtils.smoothstep(distPond, POND_RADIUS * 0.45, POND_RADIUS + 1.4));
+
+      // Gentle rolling hills further out
+      const outer = THREE.MathUtils.smoothstep(distPond, 16.0, 52.0);
+      const hills = (
+        Math.sin(x * 0.065) * Math.cos(z * 0.065) * 2.4 +
+        Math.sin(x * 0.14 + 1.2) * Math.sin(z * 0.12 - 0.5) * 0.85
+      ) * (0.12 + 0.88 * outer) * trackFlatten;
+
+      return pondDepth + hills;
+    }
+
+    function buildEnvironment() {
+      const envGroup = new THREE.Group();
+
+      // 1. Sculpted vertex-colored terrain
+      const groundGeo = new THREE.PlaneGeometry(180, 180, 150, 150);
+      groundGeo.rotateX(-Math.PI / 2);
+      const gPos = groundGeo.attributes.position;
+      const gCols = new Float32Array(gPos.count * 3);
+
+      const cMud = new THREE.Color(0x5d503c);
+      const cSand = new THREE.Color(0x8c7a56);
+      const cGrass = new THREE.Color(0x4b6437);
+      const cLush = new THREE.Color(0x39522b);
+      const cPath = new THREE.Color(0x6e6346);
+      const tmpCol = new THREE.Color();
+
+      for (let i = 0; i < gPos.count; i++) {
+        const x = gPos.getX(i);
+        const z = gPos.getZ(i);
+        const y = getTerrainHeight(x, z);
+        gPos.setY(i, y);
+
+        const distPond = Math.hypot(x, z);
+        const distTrack = Math.min(
+          Math.abs(distPond - ROAM_RADIUS),
+          Math.abs(distPond - TREX_ROAM_RADIUS) * 1.15
+        );
+        const n = 0.5 + 0.5 * Math.sin(x * 0.35 + Math.cos(z * 0.31) * 2.0);
+
+        if (y < -0.12) {
+          tmpCol.copy(cMud).lerp(cSand, THREE.MathUtils.clamp((y + 0.65) / 0.55, 0, 1));
+        } else {
+          tmpCol.copy(cGrass).lerp(cLush, n);
+          const shoreBlend = 1.0 - THREE.MathUtils.smoothstep(y, -0.12, 0.25);
+          tmpCol.lerp(cSand, shoreBlend * 0.78);
+          const pathBlend = 1.0 - THREE.MathUtils.smoothstep(distTrack, 0.6, 2.5);
+          tmpCol.lerp(cPath, pathBlend * 0.52);
+        }
+
+        gCols[i * 3] = tmpCol.r;
+        gCols[i * 3 + 1] = tmpCol.g;
+        gCols[i * 3 + 2] = tmpCol.b;
+      }
+      groundGeo.setAttribute('color', new THREE.BufferAttribute(gCols, 3));
+      groundGeo.computeVertexNormals();
+
+      const groundMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.94,
+        metalness: 0.0
+      });
+      const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+      groundMesh.receiveShadow = true;
+      envGroup.add(groundMesh);
+
+      // 2. Watering hole with subtle animated ripples
+      const waterGeo = new THREE.CircleGeometry(POND_RADIUS + 0.85, 64);
+      waterGeo.rotateX(-Math.PI / 2);
+      const waterMat = new THREE.MeshPhysicalMaterial({
+        color: 0x3b6a6e,
+        roughness: 0.12,
+        metalness: 0.05,
+        transmission: 0.35,
+        transparent: true,
+        opacity: 0.86,
+        reflectivity: 0.9,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08
+      });
+      const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.position.y = -0.16;
+      waterMesh.receiveShadow = true;
+      envGroup.add(waterMesh);
+
+      // 3. Distant Jurassic mountain silhouettes
+      const mountainMat = new THREE.MeshStandardMaterial({
+        color: 0x5c6d6b,
+        roughness: 0.95,
+        flatShading: true
+      });
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2 + (hash2(i, 9) - 0.5) * 0.28;
+        const dist = 78 + hash2(i, 21) * 28;
+        const h = 14 + hash2(i, 33) * 22;
+        const r = 16 + hash2(i, 45) * 14;
+        const mGeo = new THREE.ConeGeometry(r, h, 7);
+        const mPos = mGeo.attributes.position;
+        for (let v = 0; v < mPos.count; v++) {
+          if (mPos.getY(v) < h * 0.45) {
+            mPos.setX(v, mPos.getX(v) * (0.85 + 0.3 * hash2(v, i)));
+            mPos.setZ(v, mPos.getZ(v) * (0.85 + 0.3 * hash2(i, v)));
+          }
+        }
+        mGeo.computeVertexNormals();
+        const m = new THREE.Mesh(mGeo, mountainMat);
+        m.position.set(Math.cos(ang) * dist, h * 0.38 - 2.0, Math.sin(ang) * dist);
+        m.rotation.y = hash2(i, 77) * Math.PI;
+        envGroup.add(m);
+      }
+
+      // 4. Prehistoric Araucaria / Conifer Trees (tall canopy at grazing height!)
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x523b2a, roughness: 0.92 });
+      const foliageMat1 = new THREE.MeshStandardMaterial({ color: 0x2e4d27, roughness: 0.82, flatShading: true });
+      const foliageMat2 = new THREE.MeshStandardMaterial({ color: 0x3f6331, roughness: 0.80, flatShading: true });
+
+      function createAraucaria(x, z, scale = 1.0) {
+        const tree = new THREE.Group();
+        const y0 = getTerrainHeight(x, z);
+        const h = 8.4 * scale;
+
+        const trunkGeo = new THREE.CylinderGeometry(0.18 * scale, 0.42 * scale, h, 8);
+        trunkGeo.translate(0, h * 0.5, 0);
+        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+        trunk.castShadow = true;
+        trunk.receiveShadow = true;
+        tree.add(trunk);
+
+        // Tiered umbrella branches typical of Jurassic Araucaria
+        const tiers = 5;
+        for (let t = 0; t < tiers; t++) {
+          const frac = t / (tiers - 1);
+          const ty = h * (0.58 + frac * 0.42);
+          const rad = (2.5 - frac * 1.15) * scale;
+          const padGeo = new THREE.ConeGeometry(rad, 0.85 * scale, 9);
+          const pad = new THREE.Mesh(padGeo, t % 2 === 0 ? foliageMat1 : foliageMat2);
+          pad.position.set((hash2(t, x) - 0.5) * 0.25, ty, (hash2(z, t) - 0.5) * 0.25);
+          pad.scale.y = 0.68;
+          pad.castShadow = true;
+          pad.receiveShadow = true;
+          tree.add(pad);
+        }
+
+        tree.position.set(x, y0 - 0.08, z);
+        envGroup.add(tree);
+        return tree;
+      }
+
+      // Hero grazing tree right near the graze station + scenic grove
+      const grazeTree = createAraucaria(0.5, 8.2, 1.02);
+      const treeCoords = [
+        [-19, -12, 1.15], [-23, 6, 0.95], [-16, 20, 1.1], [19, 17, 1.2],
+        [24, -4, 1.05], [18, -19, 0.92], [-7, -23, 1.18], [8, 24, 0.98],
+        [-28, -22, 1.28], [29, 10, 1.15], [-26, 17, 1.0]
+      ];
+      for (const [tx, tz, ts] of treeCoords) {
+        createAraucaria(tx, tz, ts);
+      }
+
+      // 5. Cycads & Tree Ferns
+      const frondMat = new THREE.MeshStandardMaterial({
+        color: 0x4b7734,
+        roughness: 0.72,
+        side: THREE.DoubleSide
+      });
+      const cycadTrunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3928, roughness: 0.95 });
+
+      function createCycad(x, z, scale = 1.0) {
+        const g = new THREE.Group();
+        const y0 = getTerrainHeight(x, z);
+        const stGeo = new THREE.CylinderGeometry(0.22 * scale, 0.30 * scale, 0.95 * scale, 7);
+        stGeo.translate(0, 0.45 * scale, 0);
+        const stem = new THREE.Mesh(stGeo, cycadTrunkMat);
+        stem.castShadow = true;
+        g.add(stem);
+
+        const fronds = 11;
+        for (let f = 0; f < fronds; f++) {
+          const a = (f / fronds) * Math.PI * 2 + hash2(f, x) * 0.3;
+          const fGeo = new THREE.PlaneGeometry(0.38 * scale, 1.85 * scale, 1, 6);
+          const fp = fGeo.attributes.position;
+          for (let k = 0; k < fp.count; k++) {
+            const v = (fp.getY(k) + 0.925 * scale) / (1.85 * scale); // 0..1
+            fp.setY(k, v * 1.45 * scale);
+            fp.setZ(k, Math.pow(v, 1.75) * 1.15 * scale);
+            fp.setX(k, fp.getX(k) * Math.sin(v * Math.PI));
+          }
+          fGeo.computeVertexNormals();
+          const frond = new THREE.Mesh(fGeo, frondMat);
+          frond.position.y = 0.86 * scale;
+          frond.rotation.y = a;
+          frond.castShadow = true;
+          g.add(frond);
+        }
+        g.position.set(x, y0 - 0.05, z);
+        envGroup.add(g);
+      }
+
+      const cycadSpots = [
+        [6.8, 3.2, 0.9], [-7.4, 2.5, 1.05], [-5.8, -6.2, 0.85], [7.5, -5.2, 0.95],
+        [17.2, 4.5, 1.15], [-17.5, -4.0, 1.1], [3.5, -18.2, 1.0], [-11.0, 16.8, 1.2],
+        [13.5, 15.0, 0.9], [-16.2, 11.2, 0.95], [22.4, -11.8, 1.05]
+      ];
+      for (const [cx, cz, cs] of cycadSpots) {
+        createCycad(cx, cz, cs);
+      }
+
+      // 6. Mossy Jurassic Boulders around pond & clearing
+      const rockMat = new THREE.MeshStandardMaterial({
+        color: 0x6c6a61,
+        roughness: 0.90,
+        flatShading: true
+      });
+      const rockSpots = [
+        [6.1, -1.8, 0.75], [5.5, -2.6, 0.45], [-6.4, 1.4, 0.85], [-5.9, 2.4, 0.50],
+        [1.8, -6.7, 0.65], [-18.5, 2.0, 1.45], [23.4, -2.5, 1.3], [-9.2, -19.0, 1.6]
+      ];
+      for (let i = 0; i < rockSpots.length; i++) {
+        const [rx, rz, rs] = rockSpots[i];
+        const rGeo = new THREE.DodecahedronGeometry(rs, 1);
+        const rp = rGeo.attributes.position;
+        for (let k = 0; k < rp.count; k++) {
+          const n = 0.82 + 0.34 * hash2(k + i * 13, i * 7);
+          rp.setXYZ(k, rp.getX(k) * n * 1.2, rp.getY(k) * n * 0.72, rp.getZ(k) * n);
+        }
+        rGeo.computeVertexNormals();
+        const rock = new THREE.Mesh(rGeo, rockMat);
+        rock.position.set(rx, getTerrainHeight(rx, rz) + rs * 0.22, rz);
+        rock.rotation.y = i * 1.1;
+        rock.castShadow = true;
+        rock.receiveShadow = true;
+        envGroup.add(rock);
+      }
+
+      const envObstacles = [
+        { x: 0.5, z: 8.2, r: 2.5 },
+        ...TRIC_COLLIDERS,
+        ...treeCoords.map(([tx, tz, ts]) => ({ x: tx, z: tz, r: 2.3 * ts })),
+        ...rockSpots.map(([rx, rz, rs]) => ({ x: rx, z: rz, r: rs + 1.35 })),
+        ...cycadSpots.map(([cx, cz, cs]) => ({ x: cx, z: cz, r: 1.35 * cs }))
+      ];
+
+      scene.add(envGroup);
+      return { waterMesh, grazeTree, envObstacles };
+    }
+
+    const { waterMesh, envObstacles } = buildEnvironment();
+
+    // =========================================================================
+    // 4. PROCEDURAL SKINNED BRONTOSAURUS RIG & GEOMETRY
+    // =========================================================================
+    // Helper: create bone hierarchy from world rest coordinates (zero rest rotation!)
+    function makeBone(name, worldPos, parentBone, parentWorldPos, boneList) {
+      const bone = new THREE.Bone();
+      bone.name = name;
+      bone.position.set(
+        worldPos[0] - parentWorldPos[0],
+        worldPos[1] - parentWorldPos[1],
+        worldPos[2] - parentWorldPos[2]
+      );
+      parentBone.add(bone);
+      const index = boneList.length;
+      boneList.push(bone);
+      return { bone, index, worldPos };
+    }
+
+    // Universal right-handed lofted skinned tube builder
+    function buildSkinnedLoft({
+      stations,       // [{ pos: [x,y,z], rx, ry, topPinch, bellyDrop, weights: [[boneIdx, w], ...] }]
+      radialSegs = 28,
+      subdivisions = 4,
+      upHint = new THREE.Vector3(0, 1, 0),
+      colorFn         // (u, theta, worldPos, normalApprox) => THREE.Color
+    }) {
+      // Interpolate dense smooth station rings using Catmull-Rom for positions and smoothstep/linear for attributes
+      const pts = stations.map(s => new THREE.Vector3(...s.pos));
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.45);
+      const totalRings = (stations.length - 1) * subdivisions + 1;
+
+      const rings = [];
+      for (let r = 0; r < totalRings; r++) {
+        const u = r / (totalRings - 1);
+        const fIdx = u * (stations.length - 1);
+        const i0 = Math.min(stations.length - 2, Math.floor(fIdx));
+        const i1 = i0 + 1;
+        const frac = fIdx - i0;
+        const smoothT = frac * frac * (3 - 2 * frac);
+
+        const s0 = stations[i0];
+        const s1 = stations[i1];
+
+        const pos = curve.getPoint(u);
+        const tan = curve.getTangent(u).normalize();
+
+        // Orthonormal right-handed frame: e1 x e2 = tan
+        const e1 = new THREE.Vector3().crossVectors(upHint, tan);
+        if (e1.lengthSq() < 1e-5) e1.set(1, 0, 0);
+        e1.normalize();
+        const e2 = new THREE.Vector3().crossVectors(tan, e1).normalize();
+
+        // Blend weights from s0 and s1 and normalize top 4
+        const weightMap = new Map();
+        for (const [bIdx, w] of s0.weights) {
+          weightMap.set(bIdx, (weightMap.get(bIdx) || 0) + w * (1 - smoothT));
+        }
+        for (const [bIdx, w] of s1.weights) {
+          weightMap.set(bIdx, (weightMap.get(bIdx) || 0) + w * smoothT);
+        }
+        const sortedW = [...weightMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+        while (sortedW.length < 4) sortedW.push([0, 0]);
+        const wSum = sortedW.reduce((acc, item) => acc + item[1], 0) || 1;
+        for (const item of sortedW) item[1] /= wSum;
+
+        rings.push({
+          u,
+          pos,
+          tan,
+          e1,
+          e2,
+          rx: THREE.MathUtils.lerp(s0.rx, s1.rx, smoothT),
+          ry: THREE.MathUtils.lerp(s0.ry, s1.ry, smoothT),
+          topPinch: THREE.MathUtils.lerp(s0.topPinch || 0, s1.topPinch || 0, smoothT),
+          bellyDrop: THREE.MathUtils.lerp(s0.bellyDrop || 0, s1.bellyDrop || 0, smoothT),
+          flatBottom: THREE.MathUtils.lerp(s0.flatBottom || 0, s1.flatBottom || 0, smoothT),
+          weights: sortedW
+        });
+      }
+
+      const colsPerRing = radialSegs + 1;
+      const vertCount = totalRings * colsPerRing;
+      const positions = new Float32Array(vertCount * 3);
+      const uvs = new Float32Array(vertCount * 2);
+      const colors = new Float32Array(vertCount * 3);
+      const skinIndices = new Uint16Array(vertCount * 4);
+      const skinWeights = new Float32Array(vertCount * 4);
+
+      const tmpVec = new THREE.Vector3();
+      const tmpNorm = new THREE.Vector3();
+
+      for (let r = 0; r < totalRings; r++) {
+        const ring = rings[r];
+        for (let j = 0; j <= radialSegs; j++) {
+          const vFrac = j / radialSegs;
+          const theta = vFrac * Math.PI * 2;
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+
+          // Anatomical cross-section modulation:
+          // sinT > 0 is dorsal (+e2), sinT < 0 is ventral (-e2)
+          let widthMod = 1.0;
+          if (sinT > 0) {
+            // Slight neural-arch narrowing at the dorsal ridge, broader lower ribcage
+            widthMod -= ring.topPinch * Math.pow(sinT, 1.6);
+          } else {
+            widthMod += ring.topPinch * 0.25 * Math.sin(-sinT * Math.PI);
+          }
+
+          let localX = ring.rx * cosT * widthMod;
+          let localY = ring.ry * sinT;
+
+          if (sinT < 0) {
+            localY -= ring.bellyDrop * Math.pow(-sinT, 1.35);
+            if (ring.flatBottom > 0) {
+              localY = THREE.MathUtils.lerp(localY, -ring.ry * 0.28, ring.flatBottom * Math.pow(-sinT, 0.8));
+            }
+          }
+
+          tmpVec.copy(ring.pos)
+            .addScaledVector(ring.e1, localX)
+            .addScaledVector(ring.e2, localY);
+
+          const idx = r * colsPerRing + j;
+          positions[idx * 3] = tmpVec.x;
+          positions[idx * 3 + 1] = tmpVec.y;
+          positions[idx * 3 + 2] = tmpVec.z;
+
+          uvs[idx * 2] = ring.u * 6.0;
+          uvs[idx * 2 + 1] = vFrac;
+
+          tmpNorm.copy(ring.e1).multiplyScalar(cosT).addScaledVector(ring.e2, sinT).normalize();
+          const col = colorFn(ring.u, theta, tmpVec, tmpNorm);
+          colors[idx * 3] = col.r;
+          colors[idx * 3 + 1] = col.g;
+          colors[idx * 3 + 2] = col.b;
+
+          for (let k = 0; k < 4; k++) {
+            skinIndices[idx * 4 + k] = ring.weights[k][0];
+            skinWeights[idx * 4 + k] = ring.weights[k][1];
+          }
+        }
+      }
+
+      const indices = [];
+      for (let r = 0; r < totalRings - 1; r++) {
+        for (let j = 0; j < radialSegs; j++) {
+          const a = r * colsPerRing + j;
+          const b = a + 1;
+          const c = (r + 1) * colsPerRing + j;
+          const d = c + 1;
+          // Outward CCW winding verified for right-handed (e1 x e2 = tan)
+          indices.push(a, b, d);
+          indices.push(a, d, c);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setIndex(indices);
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+      geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+      geo.computeVertexNormals();
+
+      // Stitch seam normals cleanly between j=0 and j=radialSegs
+      const nAttr = geo.attributes.normal;
+      const nA = new THREE.Vector3();
+      const nB = new THREE.Vector3();
+      for (let r = 0; r < totalRings; r++) {
+        const i0 = r * colsPerRing;
+        const i1 = i0 + radialSegs;
+        nA.fromBufferAttribute(nAttr, i0);
+        nB.fromBufferAttribute(nAttr, i1);
+        nA.add(nB).normalize();
+        nAttr.setXYZ(i0, nA.x, nA.y, nA.z);
+        nAttr.setXYZ(i1, nA.x, nA.y, nA.z);
+      }
+      nAttr.needsUpdate = true;
+
+      return geo;
+    }
+
+    function createBrontosaurus() {
+      const group = new THREE.Group();
+      const bones = [];
+
+      // 1. Build Bone Skeleton (all zero-rotation in rest pose)
+      const root = new THREE.Bone();
+      root.name = 'rigRoot';
+      bones.push(root); // idx 0
+
+      const pelvis = makeBone('pelvis', [0, 3.32, -1.35], root, [0, 0, 0], bones);
+
+      // Torso -> Neck -> Head -> Jaw
+      const spine1 = makeBone('spine1', [0, 3.55, -0.35], pelvis.bone, pelvis.worldPos, bones);
+      const spine2 = makeBone('spine2', [0, 3.60, 0.65],  spine1.bone, spine1.worldPos, bones);
+      const chest  = makeBone('chest',  [0, 3.44, 1.62],  spine2.bone, spine2.worldPos, bones);
+
+      const neck1  = makeBone('neck1',  [0, 3.66, 2.38],  chest.bone,  chest.worldPos,  bones);
+      const neck2  = makeBone('neck2',  [0, 4.14, 3.12],  neck1.bone,  neck1.worldPos,  bones);
+      const neck3  = makeBone('neck3',  [0, 4.82, 3.80],  neck2.bone,  neck2.worldPos,  bones);
+      const neck4  = makeBone('neck4',  [0, 5.60, 4.38],  neck3.bone,  neck3.worldPos,  bones);
+      const neck5  = makeBone('neck5',  [0, 6.36, 4.88],  neck4.bone,  neck4.worldPos,  bones);
+      const neck6  = makeBone('neck6',  [0, 7.00, 5.32],  neck5.bone,  neck5.worldPos,  bones);
+      const head   = makeBone('head',   [0, 7.36, 5.75],  neck6.bone,  neck6.worldPos,  bones);
+      const jaw    = makeBone('jaw',    [0, 7.21, 5.88],  head.bone,   head.worldPos,   bones);
+
+      // Whip-like Tail (8 articulated segments)
+      const tail1  = makeBone('tail1',  [0, 3.22, -2.28], pelvis.bone, pelvis.worldPos, bones);
+      const tail2  = makeBone('tail2',  [0, 2.98, -3.28], tail1.bone,  tail1.worldPos,  bones);
+      const tail3  = makeBone('tail3',  [0, 2.66, -4.35], tail2.bone,  tail2.worldPos,  bones);
+      const tail4  = makeBone('tail4',  [0, 2.32, -5.48], tail3.bone,  tail3.worldPos,  bones);
+      const tail5  = makeBone('tail5',  [0, 2.03, -6.65], tail4.bone,  tail4.worldPos,  bones);
+      const tail6  = makeBone('tail6',  [0, 1.84, -7.85], tail5.bone,  tail5.worldPos,  bones);
+      const tail7  = makeBone('tail7',  [0, 1.76, -9.05], tail6.bone,  tail6.worldPos,  bones);
+      const tail8  = makeBone('tail8',  [0, 1.80, -10.25], tail7.bone, tail7.worldPos,  bones);
+
+      // Four Columnar Legs
+      function makeLegChain(prefix, sideSign, isFront, parentNode) {
+        const x = sideSign * (isFront ? 0.76 : 0.84);
+        const zTop = isFront ? 1.58 : -1.35;
+        const yTop = isFront ? 2.96 : 3.04;
+        const zMid = isFront ? 1.50 : -1.50;
+        const zBot = isFront ? 1.56 : -1.40;
+
+        const upper = makeBone(`${prefix}_upper`, [x, yTop, zTop], parentNode.bone, parentNode.worldPos, bones);
+        const lower = makeBone(`${prefix}_lower`, [x * 1.02, 1.62, zMid], upper.bone, upper.worldPos, bones);
+        const foot  = makeBone(`${prefix}_foot`,  [x * 1.02, 0.36, zBot], lower.bone, lower.worldPos, bones);
+        return { upper, lower, foot, x, isFront, sideSign };
+      }
+
+      const legs = {
+        lf: makeLegChain('lf',  1, true,  chest),
+        rf: makeLegChain('rf', -1, true,  chest),
+        lb: makeLegChain('lb',  1, false, pelvis),
+        rb: makeLegChain('rb', -1, false, pelvis)
+      };
+
+      group.add(root);
+      group.updateMatrixWorld(true);
+
+      const skeleton = new THREE.Skeleton(bones);
+
+      // Shared sauropod hide material
+      const hideMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.78,
+        metalness: 0.03,
+        bumpMap: bumpTex,
+        bumpScale: 0.038
+      });
+
+      // Sauropod hide coloration helper (earthy slate-olive back, mottled bands, warm cream belly)
+      const colDorsal   = new THREE.Color(0x4b5847);
+      const colFlank    = new THREE.Color(0x6b765f);
+      const colBelly    = new THREE.Color(0xb8ae90);
+      const colStripe   = new THREE.Color(0x333d32);
+      const colNeckWarm = new THREE.Color(0x7c8064);
+
+      function bodyColorFn(u, theta, worldPos) {
+        const sinT = Math.sin(theta); // +1 top, -1 bottom
+        const c = new THREE.Color();
+
+        if (sinT >= 0) {
+          c.copy(colFlank).lerp(colDorsal, Math.pow(sinT, 0.75));
+        } else {
+          c.copy(colFlank).lerp(colBelly, Math.pow(-sinT, 0.85));
+        }
+
+        // Subtle warm olive tone along upper neck & face
+        const neckFactor = THREE.MathUtils.smoothstep(u, 0.66, 0.88);
+        c.lerp(colNeckWarm, neckFactor * 0.28 * Math.max(0, 1 - Math.abs(sinT) * 0.5));
+
+        // Organic dappled dorsal banding along tail, back, and neck
+        const bandFreq = u < 0.45 ? 36.0 : 26.0;
+        const band = 0.5 + 0.5 * Math.sin(u * Math.PI * bandFreq + Math.cos(theta * 2.0) * 0.85);
+        const dorsalMask = THREE.MathUtils.smoothstep(sinT, 0.05, 0.75);
+        c.lerp(colStripe, band * dorsalMask * 0.34);
+
+        return c;
+      }
+
+      // 2. Seamless Spine Loft: Tail Tip -> Pelvis -> Barrel Torso -> Sweeping Neck -> Cranium & Upper Snout
+      const spineStations = [
+        { pos: [0, 1.82, -10.65], rx: 0.012, ry: 0.012, weights: [[tail8.index, 1.0]] },
+        { pos: [0, 1.80, -10.25], rx: 0.045, ry: 0.048, weights: [[tail8.index, 0.85], [tail7.index, 0.15]] },
+        { pos: [0, 1.76, -9.05],  rx: 0.095, ry: 0.105, weights: [[tail7.index, 0.75], [tail8.index, 0.12], [tail6.index, 0.13]] },
+        { pos: [0, 1.84, -7.85],  rx: 0.155, ry: 0.175, weights: [[tail6.index, 0.74], [tail7.index, 0.13], [tail5.index, 0.13]] },
+        { pos: [0, 2.03, -6.65],  rx: 0.235, ry: 0.270, topPinch: 0.10, weights: [[tail5.index, 0.74], [tail6.index, 0.13], [tail4.index, 0.13]] },
+        { pos: [0, 2.32, -5.48],  rx: 0.330, ry: 0.390, topPinch: 0.12, weights: [[tail4.index, 0.74], [tail5.index, 0.13], [tail3.index, 0.13]] },
+        { pos: [0, 2.66, -4.35],  rx: 0.440, ry: 0.525, topPinch: 0.14, bellyDrop: 0.05, weights: [[tail3.index, 0.74], [tail4.index, 0.13], [tail2.index, 0.13]] },
+        { pos: [0, 2.98, -3.28],  rx: 0.570, ry: 0.680, topPinch: 0.16, bellyDrop: 0.09, weights: [[tail2.index, 0.72], [tail3.index, 0.14], [tail1.index, 0.14]] },
+        { pos: [0, 3.22, -2.28],  rx: 0.720, ry: 0.860, topPinch: 0.18, bellyDrop: 0.14, weights: [[tail1.index, 0.68], [tail2.index, 0.14], [pelvis.index, 0.18]] },
+
+        // Hips & Massive Barrel Torso
+        { pos: [0, 3.35, -1.35],  rx: 0.940, ry: 1.080, topPinch: 0.20, bellyDrop: 0.20, weights: [[pelvis.index, 0.70], [tail1.index, 0.14], [spine1.index, 0.16]] },
+        { pos: [0, 3.50, -0.35],  rx: 1.220, ry: 1.320, topPinch: 0.22, bellyDrop: 0.36, weights: [[spine1.index, 0.66], [pelvis.index, 0.17], [spine2.index, 0.17]] },
+        { pos: [0, 3.54,  0.65],  rx: 1.210, ry: 1.340, topPinch: 0.22, bellyDrop: 0.34, weights: [[spine2.index, 0.66], [spine1.index, 0.17], [chest.index, 0.17]] },
+        { pos: [0, 3.44,  1.62],  rx: 1.020, ry: 1.200, topPinch: 0.19, bellyDrop: 0.20, weights: [[chest.index, 0.70], [spine2.index, 0.16], [neck1.index, 0.14]] },
+
+        //Thick Muscular Apatosaurine/Brontosaurus Neck Base -> Graceful Taper
+        { pos: [0, 3.66,  2.38],  rx: 0.640, ry: 0.760, topPinch: 0.16, bellyDrop: 0.13, weights: [[neck1.index, 0.68], [chest.index, 0.18], [neck2.index, 0.14]] },
+        { pos: [0, 4.14,  3.12],  rx: 0.490, ry: 0.580, topPinch: 0.14, bellyDrop: 0.09, weights: [[neck2.index, 0.70], [neck1.index, 0.15], [neck3.index, 0.15]] },
+        { pos: [0, 4.82,  3.80],  rx: 0.395, ry: 0.465, topPinch: 0.12, bellyDrop: 0.07, weights: [[neck3.index, 0.70], [neck2.index, 0.15], [neck4.index, 0.15]] },
+        { pos: [0, 5.60,  4.38],  rx: 0.330, ry: 0.385, topPinch: 0.10, bellyDrop: 0.05, weights: [[neck4.index, 0.70], [neck3.index, 0.15], [neck5.index, 0.15]] },
+        { pos: [0, 6.36,  4.88],  rx: 0.280, ry: 0.325, topPinch: 0.08, bellyDrop: 0.04, weights: [[neck5.index, 0.70], [neck4.index, 0.15], [neck6.index, 0.15]] },
+        { pos: [0, 7.00,  5.32],  rx: 0.245, ry: 0.278, topPinch: 0.06, bellyDrop: 0.03, weights: [[neck6.index, 0.72], [neck5.index, 0.14], [head.index, 0.14]] },
+
+        // Cranium -> High Nasal Arch -> Sloping Broad Cropping Snout
+        { pos: [0, 7.36,  5.75],  rx: 0.255, ry: 0.260, topPinch: 0.05, flatBottom: 0.25, weights: [[head.index, 0.86], [neck6.index, 0.14]] },
+        { pos: [0, 7.42,  6.04],  rx: 0.235, ry: 0.245, topPinch: 0.15, flatBottom: 0.78, weights: [[head.index, 1.0]] },
+        { pos: [0, 7.33,  6.34],  rx: 0.205, ry: 0.145, topPinch: 0.04, flatBottom: 0.92, weights: [[head.index, 1.0]] },
+        { pos: [0, 7.28,  6.58],  rx: 0.165, ry: 0.092, flatBottom: 0.95, weights: [[head.index, 1.0]] },
+        { pos: [0, 7.26,  6.68],  rx: 0.015, ry: 0.012, flatBottom: 0.95, weights: [[head.index, 1.0]] }
+      ];
+
+      const bodyGeo = buildSkinnedLoft({
+        stations: spineStations,
+        radialSegs: 32,
+        subdivisions: 5,
+        upHint: new THREE.Vector3(0, 1, 0),
+        colorFn: bodyColorFn
+      });
+
+      const bodyMesh = new THREE.SkinnedMesh(bodyGeo, hideMat);
+      bodyMesh.castShadow = true;
+      bodyMesh.receiveShadow = true;
+      bodyMesh.frustumCulled = false;
+      bodyMesh.bind(skeleton);
+      group.add(bodyMesh);
+
+      // 3. Four Seamless Skinned Columnar Legs + Claws
+      const clawMat = new THREE.MeshStandardMaterial({
+        color: 0x2a2722,
+        roughness: 0.55,
+        metalness: 0.08
+      });
+
+      for (const key of Object.keys(legs)) {
+        const L = legs[key];
+        const parentBoneIdx = L.isFront ? chest.index : pelvis.index;
+        const x = L.x;
+        const zTop = L.isFront ? 1.58 : -1.35;
+        const zMid = L.isFront ? 1.50 : -1.50;
+        const zBot = L.isFront ? 1.56 : -1.40;
+        const rScale = L.isFront ? 0.92 : 1.06;
+
+        const legStations = [
+          // Muscular shoulder/hip blend anchored deep inside body flank
+          { pos: [x * 0.62, L.isFront ? 3.45 : 3.52, zTop], rx: 0.50 * rScale, ry: 0.60 * rScale, weights: [[parentBoneIdx, 0.78], [L.upper.index, 0.22]] },
+          { pos: [x * 0.94, L.isFront ? 2.96 : 3.04, zTop], rx: 0.48 * rScale, ry: 0.56 * rScale, weights: [[parentBoneIdx, 0.32], [L.upper.index, 0.68]] },
+          { pos: [x * 1.00, 2.28, (zTop + zMid) * 0.5],     rx: 0.38 * rScale, ry: 0.43 * rScale, weights: [[L.upper.index, 0.80], [L.lower.index, 0.20]] },
+          { pos: [x * 1.02, 1.62, zMid],                    rx: 0.32 * rScale, ry: 0.35 * rScale, weights: [[L.upper.index, 0.28], [L.lower.index, 0.72]] },
+          { pos: [x * 1.02, 0.94, (zMid + zBot) * 0.5],     rx: 0.28 * rScale, ry: 0.30 * rScale, weights: [[L.lower.index, 0.78], [L.foot.index, 0.22]] },
+          { pos: [x * 1.02, 0.38, zBot],                    rx: 0.31 * rScale, ry: 0.33 * rScale, weights: [[L.lower.index, 0.20], [L.foot.index, 0.80]] },
+          // Broad elephantine cushioned foot pad resting right on y = 0
+          { pos: [x * 1.02, 0.13, zBot + 0.05],             rx: 0.37 * rScale, ry: 0.41 * rScale, weights: [[L.foot.index, 1.0]] },
+          { pos: [x * 1.02, 0.01, zBot + 0.05],             rx: 0.35 * rScale, ry: 0.39 * rScale, weights: [[L.foot.index, 1.0]] },
+          { pos: [x * 1.02, 0.00, zBot + 0.05],             rx: 0.02,          ry: 0.02,          weights: [[L.foot.index, 1.0]] }
+        ];
+
+        const legGeo = buildSkinnedLoft({
+          stations: legStations,
+          radialSegs: 20,
+          subdivisions: 3,
+          upHint: new THREE.Vector3(0, 0, 1), // Tangent points -Y, so Fwd (+Z) gives clean (Side, Front, Down) frame!
+          colorFn: (u) => {
+            const c = new THREE.Color().copy(colFlank);
+            c.lerp(colDorsal, 0.25 * (1 - u));
+            // Dusty earthy lower feet
+            c.lerp(new THREE.Color(0x575042), THREE.MathUtils.smoothstep(u, 0.68, 0.98) * 0.65);
+            return c;
+          }
+        });
+
+        const legMesh = new THREE.SkinnedMesh(legGeo, hideMat);
+        legMesh.castShadow = true;
+        legMesh.receiveShadow = true;
+        legMesh.frustumCulled = false;
+        legMesh.bind(skeleton);
+        group.add(legMesh);
+
+        // Anatomically inspired sauropod claws attached to foot bone
+        const rFoot = 0.36 * rScale;
+        if (L.isFront) {
+          // Sauropod manus: prominent inner thumb claw (pollex) + 3 blunt front nails
+          const thumbClaw = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.22, 7), clawMat);
+          thumbClaw.position.set(-L.sideSign * rFoot * 0.82, -0.24, 0.14);
+          thumbClaw.rotation.set(Math.PI * 0.38, 0, L.sideSign * 0.35);
+          thumbClaw.castShadow = true;
+          L.foot.bone.add(thumbClaw);
+
+          for (let t = -1; t <= 1; t++) {
+            const nail = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), clawMat);
+            nail.scale.set(1.1, 0.75, 1.3);
+            nail.position.set(t * 0.11, -0.31, rFoot * 0.98 + 0.03);
+            L.foot.bone.add(nail);
+          }
+        } else {
+          // Sauropod pes: 3 large curved claws on inner/front digits + 1 outer pad nail
+          const angles = [-0.42, 0.0, 0.38];
+          for (let ci = 0; ci < angles.length; ci++) {
+            const a = angles[ci] * L.sideSign;
+            const claw = new THREE.Mesh(new THREE.ConeGeometry(0.072 - ci * 0.008, 0.25 - ci * 0.02, 7), clawMat);
+            claw.position.set(
+              Math.sin(a) * rFoot * 0.88,
+              -0.29,
+              Math.cos(a) * rFoot * 0.95 + 0.06
+            );
+            claw.rotation.set(Math.PI * 0.44, a * 0.5, -a * 0.25);
+            claw.castShadow = true;
+            L.foot.bone.add(claw);
+          }
+        }
+      }
+
+      // 4. Sculpted Head Details, Eyes, Blinking Eyelids, Nostrils, Hinged Jaw & Peg Teeth
+      // Coordinates below are local to `head.bone` (world rest [0, 7.36, 5.75]) or `jaw.bone` (world rest [0, 7.21, 5.88])
+      const mouthInsideMat = new THREE.MeshStandardMaterial({ color: 0x6f3b3c, roughness: 0.65 });
+      const toothMat = new THREE.MeshStandardMaterial({ color: 0xebe3cc, roughness: 0.35 });
+      const eyeIrisMat = new THREE.MeshPhysicalMaterial({
+        color: 0xc88a2e,
+        roughness: 0.08,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04
+      });
+      const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0d0e0c });
+      const lidMat = new THREE.MeshStandardMaterial({ color: 0x4c5845, roughness: 0.80 });
+      const nostrilMat = new THREE.MeshStandardMaterial({ color: 0x20251e, roughness: 0.9 });
+
+      // Upper palate & peg-like raking premaxillary teeth
+      const upperPalate = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.52), mouthInsideMat);
+      upperPalate.position.set(0, -0.105, 0.58);
+      head.bone.add(upperPalate);
+
+      for (let t = 0; t < 9; t++) {
+        const u = (t / 8) * 2 - 1; // -1..1
+        const tx = u * 0.135;
+        const tz = 0.86 - Math.pow(Math.abs(u), 1.7) * 0.19;
+        const tooth = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.005, 0.048, 5), toothMat);
+        tooth.position.set(tx, -0.115, tz);
+        tooth.rotation.x = 0.16;
+        head.bone.add(tooth);
+      }
+
+      // Elevated diplodocoid nostrils & supraorbital brow ridges
+      const eyelids = [];
+      for (const s of [-1, 1]) {
+        // Brow ridge
+        const brow = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), lidMat);
+        brow.scale.set(0.65, 0.45, 1.55);
+        brow.position.set(s * 0.195, 0.085, 0.26);
+        brow.rotation.z = -s * 0.25;
+        head.bone.add(brow);
+
+        // Nostril rim + cavity on high nasal slope
+        const nostrilRim = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.013, 7, 12), lidMat);
+        nostrilRim.scale.set(0.75, 1.0, 1.45);
+        nostrilRim.position.set(s * 0.088, 0.085, 0.42);
+        nostrilRim.rotation.set(0.45, s * 0.85, 0);
+        head.bone.add(nostrilRim);
+
+        const nostrilHole = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), nostrilMat);
+        nostrilHole.scale.set(0.5, 0.8, 1.2);
+        nostrilHole.position.set(s * 0.085, 0.082, 0.42);
+        head.bone.add(nostrilHole);
+
+        // Eye socket assembly
+        const eyeGroup = new THREE.Group();
+        eyeGroup.position.set(s * 0.205, 0.025, 0.25);
+        eyeGroup.rotation.y = s * 0.22; // Slight forward convergence
+
+        const eyeball = new THREE.Mesh(new THREE.SphereGeometry(0.048, 14, 12), eyeIrisMat);
+        eyeGroup.add(eyeball);
+
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 10), pupilMat);
+        pupil.position.set(s * 0.026, 0, 0.012);
+        pupil.scale.set(0.65, 1.05, 0.85);
+        eyeGroup.add(pupil);
+
+        // Upper & lower blinking eyelids (open around outer +/-X eye axis at rest)
+        const upperLid = new THREE.Mesh(
+          new THREE.SphereGeometry(0.053, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
+          lidMat
+        );
+        upperLid.rotation.z = s * 0.44;
+        eyeGroup.add(upperLid);
+
+        const lowerLid = new THREE.Mesh(
+          new THREE.SphereGeometry(0.052, 12, 8, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52),
+          lidMat
+        );
+        lowerLid.rotation.z = -s * 0.44;
+        eyeGroup.add(lowerLid);
+
+        eyelids.push({ upperLid, lowerLid, side: s });
+        head.bone.add(eyeGroup);
+      }
+
+      // Articulated Lower Jaw (`jaw.bone` at world [0, 7.21, 5.88])
+      const jawStations = [
+        { pos: [0,  0.01, -0.06], rx: 0.195, ry: 0.085, weights: [[0, 1]] },
+        { pos: [0,  0.00,  0.18], rx: 0.185, ry: 0.075, weights: [[0, 1]] },
+        { pos: [0,  0.01,  0.44], rx: 0.165, ry: 0.058, weights: [[0, 1]] },
+        { pos: [0,  0.02,  0.66], rx: 0.140, ry: 0.045, weights: [[0, 1]] },
+        { pos: [0,  0.03,  0.76], rx: 0.015, ry: 0.012, weights: [[0, 1]] }
+      ];
+      const jawLoftGeo = buildSkinnedLoft({
+        stations: jawStations,
+        radialSegs: 18,
+        subdivisions: 3,
+        upHint: new THREE.Vector3(0, 1, 0),
+        colorFn: (u, theta) => {
+          const sinT = Math.sin(theta);
+          return sinT > 0.15 ? new THREE.Color(0x636e56) : new THREE.Color(0xb2a88b);
+        }
+      });
+      // Use standard Mesh on jaw.bone (strip skinning attributes since it moves rigidly with jaw.bone)
+      jawLoftGeo.deleteAttribute('skinIndex');
+      jawLoftGeo.deleteAttribute('skinWeight');
+      const jawMesh = new THREE.Mesh(jawLoftGeo, hideMat);
+      jawMesh.castShadow = true;
+      jawMesh.receiveShadow = true;
+      jaw.bone.add(jawMesh);
+
+      // Fleshy tongue + lower peg teeth
+      const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshStandardMaterial({
+        color: 0x9b5456,
+        roughness: 0.45
+      }));
+      tongue.scale.set(0.95, 0.35, 2.5);
+      tongue.position.set(0, 0.042, 0.38);
+      jaw.bone.add(tongue);
+
+      for (let t = 0; t < 9; t++) {
+        const u = (t / 8) * 2 - 1;
+        const tx = u * 0.12;
+        const tz = 0.70 - Math.pow(Math.abs(u), 1.7) * 0.17;
+        const tooth = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.042, 5), toothMat);
+        tooth.position.set(tx, 0.052, tz);
+        tooth.rotation.x = -0.18;
+        jaw.bone.add(tooth);
+      }
+
+      // 5. Subtle Diplodocid Dorsal Keratinous Spines along Tail, Hips & Neck
+      const spineRidgeMat = new THREE.MeshStandardMaterial({
+        color: 0x364033,
+        roughness: 0.72
+      });
+      const ridgeAttachList = [
+        { node: neck5, count: 3, h: 0.075, rTop: 0.31, span: 0.45 },
+        { node: neck4, count: 3, h: 0.090, rTop: 0.37, span: 0.55 },
+        { node: neck3, count: 3, h: 0.100, rTop: 0.44, span: 0.62 },
+        { node: neck2, count: 3, h: 0.105, rTop: 0.54, span: 0.68 },
+        { node: pelvis, count: 3, h: 0.125, rTop: 1.04, span: 0.80 },
+        { node: tail1, count: 3, h: 0.130, rTop: 0.82, span: 0.82 },
+        { node: tail2, count: 3, h: 0.115, rTop: 0.65, span: 0.85 },
+        { node: tail3, count: 3, h: 0.095, rTop: 0.49, span: 0.88 },
+        { node: tail4, count: 3, h: 0.075, rTop: 0.36, span: 0.88 },
+        { node: tail5, count: 2, h: 0.055, rTop: 0.25, span: 0.70 }
+      ];
+
+      for (const item of ridgeAttachList) {
+        for (let k = 0; k < item.count; k++) {
+          const frac = (k / item.count) - 0.35;
+          const sGeo = new THREE.ConeGeometry(item.h * 0.48, item.h * 1.45, 5);
+          sGeo.scale(0.45, 1.0, 1.35);
+          const sp = new THREE.Mesh(sGeo, spineRidgeMat);
+          sp.position.set(0, item.rTop, frac * item.span);
+          sp.rotation.x = -0.28;
+          sp.castShadow = true;
+          item.node.bone.add(sp);
+        }
+      }
+
+      return {
+        group,
+        pelvis,
+        spineNodes: [spine1, spine2, chest],
+        neckNodes: [neck1, neck2, neck3, neck4, neck5, neck6],
+        head,
+        jaw,
+        tailNodes: [tail1, tail2, tail3, tail4, tail5, tail6, tail7, tail8],
+        legs,
+        eyelids
+      };
+    }
+
+    const bronto = createBrontosaurus();
+    scene.add(bronto.group);
+
+    // =========================================================================
+    // 4B. PROCEDURAL SKINNED FRIENDLY TYRANNOSAURUS REX (AUTHENTIC ANATOMY)
+    // =========================================================================
+    // Chiseled/trapezoidal loft builder for blocky theropod cranium & mandible
+    function buildChiseledLoft({
+      stations,
+      radialSegs = 28,
+      subdivisions = 4,
+      upHint = new THREE.Vector3(0, 1, 0),
+      colorFn
+    }) {
+      const pts = stations.map(s => new THREE.Vector3(...s.pos));
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.35);
+      const totalRings = (stations.length - 1) * subdivisions + 1;
+
+      const rings = [];
+      for (let r = 0; r < totalRings; r++) {
+        const u = r / (totalRings - 1);
+        const fIdx = u * (stations.length - 1);
+        const i0 = Math.min(stations.length - 2, Math.floor(fIdx));
+        const i1 = i0 + 1;
+        const frac = fIdx - i0;
+        const smoothT = frac * frac * (3 - 2 * frac);
+
+        const s0 = stations[i0];
+        const s1 = stations[i1];
+        const pos = curve.getPoint(u);
+        const tan = curve.getTangent(u).normalize();
+
+        const e1 = new THREE.Vector3().crossVectors(upHint, tan);
+        if (e1.lengthSq() < 1e-5) e1.set(1, 0, 0);
+        e1.normalize();
+        const e2 = new THREE.Vector3().crossVectors(tan, e1).normalize();
+
+        rings.push({
+          u,
+          pos,
+          e1,
+          e2,
+          rx: THREE.MathUtils.lerp(s0.rx, s1.rx, smoothT),
+          ry: THREE.MathUtils.lerp(s0.ry, s1.ry, smoothT),
+          boxiness: THREE.MathUtils.lerp(s0.boxiness ?? 0.65, s1.boxiness ?? 0.65, smoothT),
+          topNarrow: THREE.MathUtils.lerp(s0.topNarrow ?? 0.22, s1.topNarrow ?? 0.22, smoothT),
+          flatBottom: THREE.MathUtils.lerp(s0.flatBottom ?? 0, s1.flatBottom ?? 0, smoothT),
+          flatTop: THREE.MathUtils.lerp(s0.flatTop ?? 0, s1.flatTop ?? 0, smoothT)
+        });
+      }
+
+      const colsPerRing = radialSegs + 1;
+      const vertCount = totalRings * colsPerRing;
+      const positions = new Float32Array(vertCount * 3);
+      const uvs = new Float32Array(vertCount * 2);
+      const colors = new Float32Array(vertCount * 3);
+      const tmpVec = new THREE.Vector3();
+
+      for (let r = 0; r < totalRings; r++) {
+        const ring = rings[r];
+        const exp = 1.0 - 0.48 * ring.boxiness;
+        for (let j = 0; j <= radialSegs; j++) {
+          const vFrac = j / radialSegs;
+          const theta = vFrac * Math.PI * 2;
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+
+          let bx = Math.sign(cosT) * Math.pow(Math.abs(cosT), exp);
+          let by = Math.sign(sinT) * Math.pow(Math.abs(sinT), exp);
+
+          // Trapezoidal tyrannosaur skull roof (narrower dorsal table above wide jugal cheeks)
+          if (sinT > 0) {
+            bx *= 1.0 - ring.topNarrow * Math.pow(sinT, 1.15);
+          }
+
+          let localX = ring.rx * bx;
+          let localY = ring.ry * by;
+
+          if (sinT < 0 && ring.flatBottom > 0) {
+            localY = THREE.MathUtils.lerp(localY, -ring.ry * 0.42, ring.flatBottom * Math.pow(-sinT, 0.75));
+          }
+          if (sinT > 0 && ring.flatTop > 0) {
+            localY = THREE.MathUtils.lerp(localY, ring.ry * 0.46, ring.flatTop * Math.pow(sinT, 0.75));
+          }
+
+          tmpVec.copy(ring.pos)
+            .addScaledVector(ring.e1, localX)
+            .addScaledVector(ring.e2, localY);
+
+          const idx = r * colsPerRing + j;
+          positions[idx * 3] = tmpVec.x;
+          positions[idx * 3 + 1] = tmpVec.y;
+          positions[idx * 3 + 2] = tmpVec.z;
+
+          uvs[idx * 2] = ring.u * 2.5;
+          uvs[idx * 2 + 1] = vFrac;
+
+          const col = colorFn(ring.u, theta, tmpVec);
+          colors[idx * 3] = col.r;
+          colors[idx * 3 + 1] = col.g;
+          colors[idx * 3 + 2] = col.b;
+        }
+      }
+
+      const indices = [];
+      for (let r = 0; r < totalRings - 1; r++) {
+        for (let j = 0; j < radialSegs; j++) {
+          const a = r * colsPerRing + j;
+          const b = a + 1;
+          const c = (r + 1) * colsPerRing + j;
+          const d = c + 1;
+          indices.push(a, b, d);
+          indices.push(a, d, c);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setIndex(indices);
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+
+      const nAttr = geo.attributes.normal;
+      const nA = new THREE.Vector3();
+      const nB = new THREE.Vector3();
+      for (let r = 0; r < totalRings; r++) {
+        const i0 = r * colsPerRing;
+        const i1 = i0 + radialSegs;
+        nA.fromBufferAttribute(nAttr, i0);
+        nB.fromBufferAttribute(nAttr, i1);
+        nA.add(nB).normalize();
+        nAttr.setXYZ(i0, nA.x, nA.y, nA.z);
+        nAttr.setXYZ(i1, nA.x, nA.y, nA.z);
+      }
+      nAttr.needsUpdate = true;
+      return geo;
+    }
+
+    function createFriendlyTRex() {
+      const group = new THREE.Group();
+      const bones = [];
+
+      const root = new THREE.Bone();
+      root.name = 'trexRoot';
+      bones.push(root); // idx 0
+
+      // Full-scale adult T. rex proportions (~12m long, ~3.95m tall, horizontal seesaw spine!)
+      const pelvis = makeBone('trex_pelvis', [0, 3.10, -0.35], root, [0, 0, 0], bones);
+
+      // Horizontal Torso -> Muscular Bull S-Neck -> Massive Chiseled Head & Deep Rear-Hinged Jaw
+      const spine1 = makeBone('trex_spine1', [0, 3.14,  0.68], pelvis.bone, pelvis.worldPos, bones);
+      const chest  = makeBone('trex_chest',  [0, 3.24,  1.62], spine1.bone, spine1.worldPos, bones);
+      const neck1  = makeBone('trex_neck1',  [0, 3.54,  2.22], chest.bone,  chest.worldPos,  bones);
+      const neck2  = makeBone('trex_neck2',  [0, 3.86,  2.64], neck1.bone,  neck1.worldPos,  bones);
+      const head   = makeBone('trex_head',   [0, 3.96,  2.94], neck2.bone,  neck2.worldPos,  bones);
+      const jaw    = makeBone('trex_jaw',    [0, 3.58,  2.86], head.bone,   head.worldPos,   bones);
+
+      // Heavy Horizontal Caudofemoralis Counterbalancing Tail (7 segments)
+      const tail1  = makeBone('trex_tail1',  [0, 3.12, -1.30], pelvis.bone, pelvis.worldPos, bones);
+      const tail2  = makeBone('trex_tail2',  [0, 3.12, -2.28], tail1.bone,  tail1.worldPos,  bones);
+      const tail3  = makeBone('trex_tail3',  [0, 3.10, -3.28], tail2.bone,  tail2.worldPos,  bones);
+      const tail4  = makeBone('trex_tail4',  [0, 3.08, -4.28], tail3.bone,  tail3.worldPos,  bones);
+      const tail5  = makeBone('trex_tail5',  [0, 3.07, -5.28], tail4.bone,  tail4.worldPos,  bones);
+      const tail6  = makeBone('trex_tail6',  [0, 3.08, -6.24], tail5.bone,  tail5.worldPos,  bones);
+      const tail7  = makeBone('trex_tail7',  [0, 3.10, -7.15], tail6.bone,  tail6.worldPos,  bones);
+
+      // Authentically Tiny Two-Fingered T. rex Forelimbs tucked low on pectoral chest
+      function makeArmChain(prefix, sideSign) {
+        const x = sideSign * 0.54;
+        const upper = makeBone(`${prefix}_upper`, [x, 2.72, 1.88], chest.bone, chest.worldPos, bones);
+        const lower = makeBone(`${prefix}_lower`, [x * 1.06, 2.42, 2.02], upper.bone, upper.worldPos, bones);
+        const hand  = makeBone(`${prefix}_hand`,  [x * 0.98, 2.36, 2.26], lower.bone, lower.worldPos, bones);
+        return { upper, lower, hand, x, sideSign };
+      }
+
+      const arms = {
+        l: makeArmChain('trex_la',  1),
+        r: makeArmChain('trex_ra', -1)
+      };
+
+      // Colossal Drumstick Thighs & Digitigrade Arctometatarsalian Hind Legs
+      function makeHindLegChain(prefix, sideSign) {
+        const x = sideSign * 0.62;
+        const upper = makeBone(`${prefix}_upper`, [x, 2.94, -0.35], pelvis.bone, pelvis.worldPos, bones);
+        const lower = makeBone(`${prefix}_lower`, [x * 1.08, 1.82,  0.22], upper.bone, upper.worldPos, bones);
+        const ankle = makeBone(`${prefix}_ankle`, [x * 1.08, 0.92, -0.34], lower.bone, lower.worldPos, bones);
+        const foot  = makeBone(`${prefix}_foot`,  [x * 1.08, 0.18,  0.08], ankle.bone, ankle.worldPos, bones);
+        return { upper, lower, ankle, foot, x, sideSign };
+      }
+
+      const legs = {
+        l: makeHindLegChain('trex_ll',  1),
+        r: makeHindLegChain('trex_rl', -1)
+      };
+
+      group.add(root);
+      group.updateMatrixWorld(true);
+
+      const skeleton = new THREE.Skeleton(bones);
+
+      const trexHideMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.78,
+        metalness: 0.03,
+        bumpMap: bumpTex,
+        bumpScale: 0.042
+      });
+
+      // Classic Tyrannosaurus rex earthy charcoal-sepia & warm olive-tan countershaded hide
+      const colDorsal = new THREE.Color(0x494133);
+      const colFlank  = new THREE.Color(0x7c6c52);
+      const colBelly  = new THREE.Color(0xc8ba9b);
+      const colBarring = new THREE.Color(0x2b261e);
+      const colWarmCheek = new THREE.Color(0x8e724d);
+
+      function trexBodyColorFn(u, theta) {
+        const sinT = Math.sin(theta);
+        const c = new THREE.Color();
+        if (sinT >= 0) {
+          c.copy(colFlank).lerp(colDorsal, Math.pow(sinT, 0.68));
+        } else {
+          c.copy(colFlank).lerp(colBelly, Math.pow(-sinT, 0.82));
+        }
+
+        // Subtle dark dorsal saddle barring along tail & back
+        const saddle = 0.5 + 0.5 * Math.sin(u * Math.PI * 34.0 + Math.cos(theta * 2.0) * 0.8);
+        const dorsalMask = THREE.MathUtils.smoothstep(sinT, 0.12, 0.78);
+        c.lerp(colBarring, Math.pow(saddle, 2.0) * dorsalMask * 0.42);
+        return c;
+      }
+
+      // 1. Body Loft: Tail Tip -> Deep Caudofemoralis Tail Base -> Barrel Gastralia Torso -> Bull S-Neck
+      // Terminates cleanly inside the occiput of the sculpted boxy skull so the jawline stays razor-sharp!
+      const spineStations = [
+        { pos: [0, 3.12, -7.65], rx: 0.020, ry: 0.022, weights: [[tail7.index, 1.0]] },
+        { pos: [0, 3.10, -7.15], rx: 0.075, ry: 0.090, weights: [[tail7.index, 0.85], [tail6.index, 0.15]] },
+        { pos: [0, 3.08, -6.24], rx: 0.150, ry: 0.185, topPinch: 0.10, weights: [[tail6.index, 0.74], [tail7.index, 0.13], [tail5.index, 0.13]] },
+        { pos: [0, 3.07, -5.28], rx: 0.240, ry: 0.300, topPinch: 0.12, weights: [[tail5.index, 0.74], [tail6.index, 0.13], [tail4.index, 0.13]] },
+        { pos: [0, 3.08, -4.28], rx: 0.345, ry: 0.435, topPinch: 0.14, weights: [[tail4.index, 0.74], [tail5.index, 0.13], [tail3.index, 0.13]] },
+        { pos: [0, 3.10, -3.28], rx: 0.445, ry: 0.575, topPinch: 0.16, bellyDrop: 0.06, weights: [[tail3.index, 0.74], [tail4.index, 0.13], [tail2.index, 0.13]] },
+        { pos: [0, 3.12, -2.28], rx: 0.545, ry: 0.715, topPinch: 0.18, bellyDrop: 0.12, weights: [[tail2.index, 0.72], [tail3.index, 0.14], [tail1.index, 0.14]] },
+        { pos: [0, 3.12, -1.30], rx: 0.640, ry: 0.850, topPinch: 0.20, bellyDrop: 0.18, weights: [[tail1.index, 0.68], [tail2.index, 0.14], [pelvis.index, 0.18]] },
+
+        // Tall Sacral Iliac Ridge & Deep Gastralia Ribcage
+        { pos: [0, 3.14, -0.35], rx: 0.750, ry: 0.960, topPinch: 0.24, bellyDrop: 0.24, weights: [[pelvis.index, 0.70], [tail1.index, 0.14], [spine1.index, 0.16]] },
+        { pos: [0, 3.14,  0.68], rx: 0.830, ry: 1.060, topPinch: 0.22, bellyDrop: 0.38, weights: [[spine1.index, 0.68], [pelvis.index, 0.16], [chest.index, 0.16]] },
+        { pos: [0, 3.24,  1.62], rx: 0.700, ry: 0.900, topPinch: 0.20, bellyDrop: 0.24, weights: [[chest.index, 0.70], [spine1.index, 0.16], [neck1.index, 0.14]] },
+
+        // Thick Muscular S-Curved Tyrannosaur Neck plugging into Back of Skull
+        { pos: [0, 3.54,  2.22], rx: 0.530, ry: 0.660, topPinch: 0.16, bellyDrop: 0.10, weights: [[neck1.index, 0.70], [chest.index, 0.15], [neck2.index, 0.15]] },
+        { pos: [0, 3.86,  2.64], rx: 0.455, ry: 0.520, topPinch: 0.14, bellyDrop: 0.05, weights: [[neck2.index, 0.72], [neck1.index, 0.14], [head.index, 0.14]] },
+        { pos: [0, 3.95,  2.96], rx: 0.420, ry: 0.400, topPinch: 0.10, weights: [[head.index, 0.90], [neck2.index, 0.10]] },
+        { pos: [0, 3.95,  3.12], rx: 0.050, ry: 0.050, weights: [[head.index, 1.0]] }
+      ];
+
+      const bodyGeo = buildSkinnedLoft({
+        stations: spineStations,
+        radialSegs: 30,
+        subdivisions: 4,
+        upHint: new THREE.Vector3(0, 1, 0),
+        colorFn: trexBodyColorFn
+      });
+
+      const bodyMesh = new THREE.SkinnedMesh(bodyGeo, trexHideMat);
+      bodyMesh.castShadow = true;
+      bodyMesh.receiveShadow = true;
+      bodyMesh.frustumCulled = false;
+      bodyMesh.bind(skeleton);
+      group.add(bodyMesh);
+
+      // 2. Iconic Chiseled Blocky T. rex Skull (1.82m long! Wide Temporal Rear + Deep Boxy Maxilla)
+      // Coordinates local to `head.bone` ([0, 3.96, 2.94])
+      const upperSkullStations = [
+        { pos: [0, -0.02, -0.26], rx: 0.43, ry: 0.37, boxiness: 0.60, topNarrow: 0.18, flatBottom: 0.55 },
+        { pos: [0,  0.02,  0.02], rx: 0.52, ry: 0.42, boxiness: 0.74, topNarrow: 0.24, flatBottom: 0.72 }, // Wide binocular rear skull!
+        { pos: [0,  0.03,  0.32], rx: 0.44, ry: 0.39, boxiness: 0.72, topNarrow: 0.26, flatBottom: 0.84 }, // Orbital keyhole
+        { pos: [0,  0.00,  0.56], rx: 0.31, ry: 0.36, boxiness: 0.78, topNarrow: 0.20, flatBottom: 0.88 }, // Abrupt snout constriction!
+        { pos: [0, -0.01,  0.92], rx: 0.29, ry: 0.38, boxiness: 0.76, topNarrow: 0.18, flatBottom: 0.90 }, // Deep convex tooth-bearing maxilla!
+        { pos: [0, -0.04,  1.26], rx: 0.25, ry: 0.32, boxiness: 0.72, topNarrow: 0.15, flatBottom: 0.92 }, // Robust premaxilla
+        { pos: [0, -0.09,  1.48], rx: 0.19, ry: 0.22, boxiness: 0.58, topNarrow: 0.10, flatBottom: 0.92 }, // Blunt U-shaped snout front
+        { pos: [0, -0.13,  1.56], rx: 0.02, ry: 0.02, boxiness: 0.40, topNarrow: 0.05, flatBottom: 0.92 }
+      ];
+
+      const upperSkullGeo = buildChiseledLoft({
+        stations: upperSkullStations,
+        radialSegs: 28,
+        subdivisions: 4,
+        upHint: new THREE.Vector3(0, 1, 0),
+        colorFn: (u, theta) => {
+          const sinT = Math.sin(theta);
+          const c = new THREE.Color().copy(colFlank);
+          if (sinT > 0) {
+            c.lerp(colDorsal, Math.pow(sinT, 0.65));
+            // Darker keratinous nasal & cranial roof
+            c.lerp(colBarring, THREE.MathUtils.smoothstep(sinT, 0.55, 0.95) * 0.45);
+          } else {
+            c.lerp(colWarmCheek, 0.35);
+          }
+          // Subtle antorbital fenestra shading on side of snout
+          const sideMask = 1.0 - Math.abs(sinT);
+          const antorb = Math.exp(-Math.pow((u - 0.52) / 0.14, 2));
+          c.lerp(colBarring, sideMask * antorb * 0.22);
+          return c;
+        }
+      });
+      const upperSkullMesh = new THREE.Mesh(upperSkullGeo, trexHideMat);
+      upperSkullMesh.castShadow = true;
+      upperSkullMesh.receiveShadow = true;
+      head.bone.add(upperSkullMesh);
+
+      // Sculpted Cranial Landmarks: Lacrimal/Postorbital Brow Bosses, Jugal Horns & Rugose Nasal Crest
+      const hornKeratinMat = new THREE.MeshStandardMaterial({
+        color: 0x3a3226,
+        roughness: 0.72,
+        bumpMap: bumpTex,
+        bumpScale: 0.03
+      });
+      const skullAccentMat = new THREE.MeshStandardMaterial({
+        color: 0x5c4f3b,
+        roughness: 0.78,
+        bumpMap: bumpTex,
+        bumpScale: 0.025
+      });
+
+      // Bumpy fused nasal ridge along top of snout (signature T. rex feature!)
+      for (let nr = 0; nr < 6; nr++) {
+        const f = nr / 5;
+        const boss = new THREE.Mesh(new THREE.SphereGeometry(0.068 - f * 0.015, 8, 6), hornKeratinMat);
+        boss.scale.set(0.95, 0.55, 1.65);
+        boss.position.set(0, 0.35 - f * 0.075, 0.52 + f * 0.72);
+        boss.rotation.x = 0.09;
+        head.bone.add(boss);
+      }
+
+      const mouthInsideMat = new THREE.MeshStandardMaterial({ color: 0x6e3538, roughness: 0.58 });
+      const adductorMat = new THREE.MeshStandardMaterial({ color: 0x8a484a, roughness: 0.52 });
+      const toothMat = new THREE.MeshStandardMaterial({ color: 0xefe7cf, roughness: 0.28 });
+      const eyeIrisMat = new THREE.MeshPhysicalMaterial({
+        color: 0xf0a82e,
+        roughness: 0.06,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03
+      });
+      const pupilMat = new THREE.MeshBasicMaterial({ color: 0x10110f });
+      const catchlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const nostrilMat = new THREE.MeshBasicMaterial({ color: 0x1c1612 });
+
+      // Upper palate roof
+      const upperPalate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 1.16), mouthInsideMat);
+      upperPalate.position.set(0, -0.145, 0.90);
+      head.bone.add(upperPalate);
+
+      // Iconic Heterodont T. rex "Banana" Teeth along scalloped maxilla & U-shaped premaxilla!
+      for (let s of [-1, 1]) {
+        for (let t = 0; t < 8; t++) {
+          const f = t / 7; // 0 = front premaxilla -> 1 = rear maxilla
+          let tx, tz, tLen, tRad;
+          if (t < 2) {
+            // Front U-shaped premaxillary incisor-like D-teeth
+            tx = s * (0.045 + t * 0.068);
+            tz = 1.49 - t * 0.035;
+            tLen = 0.085 + t * 0.015;
+            tRad = 0.017;
+          } else {
+            // Huge mid-maxillary crushing teeth, tapering toward cheek
+            const mf = (t - 2) / 5;
+            tx = s * THREE.MathUtils.lerp(0.19, 0.275, mf);
+            tz = THREE.MathUtils.lerp(1.36, 0.52, mf);
+            const sizeCurve = Math.sin((mf * 0.82 + 0.15) * Math.PI);
+            tLen = 0.075 + sizeCurve * 0.085; // Up to 16cm long mid-maxilla!
+            tRad = 0.016 + sizeCurve * 0.011;
+          }
+          const tooth = new THREE.Mesh(new THREE.ConeGeometry(tRad, tLen, 7), toothMat);
+          tooth.scale.set(0.78, 1.0, 1.18);
+          tooth.position.set(tx, -0.155 - tLen * 0.36, tz);
+          tooth.rotation.set(Math.PI - 0.10, 0, s * 0.04);
+          tooth.castShadow = true;
+          head.bone.add(tooth);
+        }
+      }
+
+      const eyelids = [];
+      for (const s of [-1, 1]) {
+        // Prominent T. rex lacrimal / postorbital brow boss above eye (sculpted warm & curious!)
+        const lacrimalHorn = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), hornKeratinMat);
+        lacrimalHorn.scale.set(0.75, 0.58, 1.55);
+        lacrimalHorn.position.set(s * 0.33, 0.33, 0.32);
+        lacrimalHorn.rotation.set(-0.06, s * 0.28, s * 0.14);
+        lacrimalHorn.castShadow = true;
+        head.bone.add(lacrimalHorn);
+
+        // Flared jugal cheek boss below/behind orbit (classic T. rex rear skull flare!)
+        const jugalFlare = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 7), skullAccentMat);
+        jugalFlare.scale.set(0.85, 1.0, 1.45);
+        jugalFlare.position.set(s * 0.49, -0.14, 0.06);
+        jugalFlare.rotation.set(-0.18, 0, -s * 1.15);
+        head.bone.add(jugalFlare);
+
+        // Large lateral fleshy nostril near snout tip
+        const nostrilRim = new THREE.Mesh(new THREE.SphereGeometry(0.058, 8, 6), skullAccentMat);
+        nostrilRim.scale.set(0.62, 0.85, 1.45);
+        nostrilRim.position.set(s * 0.215, 0.11, 1.25);
+        head.bone.add(nostrilRim);
+
+        const nostrilHole = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6), nostrilMat);
+        nostrilHole.scale.set(0.50, 0.72, 1.25);
+        nostrilHole.position.set(s * 0.232, 0.105, 1.27);
+        head.bone.add(nostrilHole);
+
+        // Forward-facing binocular eye tucked into orbital keyhole
+        const eyeGroup = new THREE.Group();
+        eyeGroup.position.set(s * 0.365, 0.125, 0.30);
+        eyeGroup.rotation.y = s * 0.42; // True binocular forward convergence!
+
+        const eyeball = new THREE.Mesh(new THREE.SphereGeometry(0.072, 14, 12), eyeIrisMat);
+        eyeGroup.add(eyeball);
+
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.040, 12, 10), pupilMat);
+        pupil.position.set(s * 0.040, 0.004, 0.028);
+        pupil.scale.set(0.72, 1.0, 0.85);
+        eyeGroup.add(pupil);
+
+        const catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), catchlightMat);
+        catchlight.position.set(s * 0.050, 0.026, 0.044);
+        eyeGroup.add(catchlight);
+
+        const upperLid = new THREE.Mesh(
+          new THREE.SphereGeometry(0.078, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
+          skullAccentMat
+        );
+        upperLid.rotation.z = s * 0.46;
+        eyeGroup.add(upperLid);
+
+        const lowerLid = new THREE.Mesh(
+          new THREE.SphereGeometry(0.077, 12, 8, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52),
+          skullAccentMat
+        );
+        lowerLid.rotation.z = -s * 0.46;
+        eyeGroup.add(lowerLid);
+
+        eyelids.push({ upperLid, lowerLid, side: s });
+        head.bone.add(eyeGroup);
+      }
+
+      // 3. Massive Deep Rear-Hinged Lower Mandible (`jaw.bone` at world [0, 3.58, 2.86])
+      const lowerJawStations = [
+        { pos: [0, 0.06, -0.16], rx: 0.39, ry: 0.21, boxiness: 0.65, topNarrow: 0.05, flatTop: 0.72 },
+        { pos: [0, 0.03,  0.16], rx: 0.45, ry: 0.26, boxiness: 0.72, topNarrow: 0.08, flatTop: 0.82 }, // Deep surangular muscle chamber!
+        { pos: [0, 0.06,  0.54], rx: 0.29, ry: 0.17, boxiness: 0.75, topNarrow: 0.06, flatTop: 0.88 },
+        { pos: [0, 0.10,  0.96], rx: 0.25, ry: 0.15, boxiness: 0.75, topNarrow: 0.05, flatTop: 0.90 }, // Sturdy dentary
+        { pos: [0, 0.12,  1.34], rx: 0.21, ry: 0.14, boxiness: 0.70, topNarrow: 0.05, flatTop: 0.90 },
+        { pos: [0, 0.14,  1.54], rx: 0.15, ry: 0.11, boxiness: 0.55, topNarrow: 0.04, flatTop: 0.90 },
+        { pos: [0, 0.15,  1.61], rx: 0.02, ry: 0.02, boxiness: 0.40, topNarrow: 0.02, flatTop: 0.90 }
+      ];
+
+      const jawGeo = buildChiseledLoft({
+        stations: lowerJawStations,
+        radialSegs: 24,
+        subdivisions: 4,
+        upHint: new THREE.Vector3(0, 1, 0),
+        colorFn: (u, theta) => {
+          const sinT = Math.sin(theta);
+          const c = new THREE.Color().copy(colFlank);
+          if (sinT < 0) c.lerp(colBelly, Math.pow(-sinT, 0.75));
+          else c.lerp(colWarmCheek, 0.3);
+          return c;
+        }
+      });
+      const jawMesh = new THREE.Mesh(jawGeo, trexHideMat);
+      jawMesh.castShadow = true;
+      jawMesh.receiveShadow = true;
+      jaw.bone.add(jawMesh);
+
+      // Fleshy jaw-closing adductor muscles inside rear mouth corners + thick rosy tongue + lower teeth
+      for (const s of [-1, 1]) {
+        const adductor = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 0.34, 8), adductorMat);
+        adductor.scale.set(0.65, 1.0, 1.45);
+        adductor.position.set(s * 0.27, 0.25, 0.34);
+        adductor.rotation.x = 0.22;
+        jaw.bone.add(adductor);
+      }
+
+      const tongue = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 12, 8),
+        new THREE.MeshStandardMaterial({ color: 0xc95e63, roughness: 0.42 })
+      );
+      tongue.scale.set(1.05, 0.36, 3.1);
+      tongue.position.set(0, 0.185, 0.88);
+      jaw.bone.add(tongue);
+
+      for (const s of [-1, 1]) {
+        for (let t = 0; t < 7; t++) {
+          const f = t / 6;
+          const tx = s * (t === 0 ? 0.05 : THREE.MathUtils.lerp(0.13, 0.225, f));
+          const tz = t === 0 ? 1.53 : THREE.MathUtils.lerp(1.44, 0.66, f);
+          const tLen = 0.065 + Math.sin((f * 0.8 + 0.15) * Math.PI) * 0.045;
+          const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.014, tLen, 6), toothMat);
+          tooth.position.set(tx, 0.19 + tLen * 0.35, tz);
+          tooth.rotation.x = 0.08;
+          jaw.bone.add(tooth);
+        }
+      }
+
+      // 4. Tiny Two-Fingered Forelimbs + Claws
+      const clawMat = new THREE.MeshStandardMaterial({
+        color: 0x221e19,
+        roughness: 0.48,
+        metalness: 0.08
+      });
+
+      for (const key of Object.keys(arms)) {
+        const A = arms[key];
+        const x = A.x;
+        const armStations = [
+          { pos: [x * 0.72, 2.94, 1.78], rx: 0.145, ry: 0.175, weights: [[chest.index, 0.76], [A.upper.index, 0.24]] },
+          { pos: [x * 1.00, 2.72, 1.88], rx: 0.110, ry: 0.130, weights: [[chest.index, 0.24], [A.upper.index, 0.76]] },
+          { pos: [x * 1.06, 2.42, 2.02], rx: 0.078, ry: 0.090, weights: [[A.upper.index, 0.28], [A.lower.index, 0.72]] },
+          { pos: [x * 0.98, 2.36, 2.26], rx: 0.058, ry: 0.065, weights: [[A.lower.index, 0.25], [A.hand.index, 0.75]] },
+          { pos: [x * 0.95, 2.34, 2.36], rx: 0.018, ry: 0.018, weights: [[A.hand.index, 1.0]] }
+        ];
+        const armGeo = buildSkinnedLoft({
+          stations: armStations,
+          radialSegs: 14,
+          subdivisions: 3,
+          upHint: new THREE.Vector3(0, 1, 0),
+          colorFn: (u) => new THREE.Color().copy(colFlank).lerp(colBelly, 0.25 + u * 0.25)
+        });
+        const armMesh = new THREE.SkinnedMesh(armGeo, trexHideMat);
+        armMesh.castShadow = true;
+        armMesh.receiveShadow = true;
+        armMesh.frustumCulled = false;
+        armMesh.bind(skeleton);
+        group.add(armMesh);
+
+        // Two iconic clawed fingers (digits I & II)
+        for (const f of [-1, 1]) {
+          const digit = new THREE.Mesh(new THREE.CapsuleGeometry(0.019, 0.06, 4, 6), skullAccentMat);
+          digit.rotation.x = Math.PI * 0.5;
+          digit.position.set(f * 0.026, -0.005, 0.09);
+          A.hand.bone.add(digit);
+
+          const fingerClaw = new THREE.Mesh(new THREE.ConeGeometry(0.020, 0.095, 6), clawMat);
+          fingerClaw.position.set(f * 0.026, -0.02, 0.155);
+          fingerClaw.rotation.x = Math.PI * 0.58;
+          fingerClaw.castShadow = true;
+          A.hand.bone.add(fingerClaw);
+        }
+      }
+
+      // 5. Colossal Drumstick Thighs & Digitigrade 3-Toed Theropod Hind Legs
+      // Note: with upHint=(0,0,1), rx = side-to-side width, ry = front-to-back muscular depth!
+      const toeMat = new THREE.MeshStandardMaterial({ color: 0x5c503e, roughness: 0.84 });
+      for (const key of Object.keys(legs)) {
+        const L = legs[key];
+        const x = L.x;
+        const legStations = [
+          { pos: [x * 0.58, 3.16, -0.38], rx: 0.42, ry: 0.84, weights: [[pelvis.index, 0.76], [L.upper.index, 0.24]] },
+          { pos: [x * 0.94, 2.94, -0.35], rx: 0.44, ry: 0.80, weights: [[pelvis.index, 0.25], [L.upper.index, 0.75]] },
+          { pos: [x * 1.04, 2.34, -0.08], rx: 0.37, ry: 0.62, weights: [[L.upper.index, 0.78], [L.lower.index, 0.22]] },
+          { pos: [x * 1.08, 1.82,  0.22], rx: 0.28, ry: 0.42, weights: [[L.upper.index, 0.28], [L.lower.index, 0.72]] },
+          { pos: [x * 1.08, 1.36, -0.06], rx: 0.24, ry: 0.34, weights: [[L.lower.index, 0.76], [L.ankle.index, 0.24]] },
+          { pos: [x * 1.08, 0.92, -0.34], rx: 0.18, ry: 0.23, weights: [[L.lower.index, 0.24], [L.ankle.index, 0.76]] },
+          { pos: [x * 1.08, 0.52, -0.12], rx: 0.15, ry: 0.18, weights: [[L.ankle.index, 0.74], [L.foot.index, 0.26]] },
+          { pos: [x * 1.08, 0.18,  0.08], rx: 0.19, ry: 0.22, weights: [[L.ankle.index, 0.18], [L.foot.index, 0.82]] },
+          { pos: [x * 1.08, 0.03,  0.14], rx: 0.21, ry: 0.24, weights: [[L.foot.index, 1.0]] },
+          { pos: [x * 1.08, 0.00,  0.14], rx: 0.02, ry: 0.02, weights: [[L.foot.index, 1.0]] }
+        ];
+
+        const legGeo = buildSkinnedLoft({
+          stations: legStations,
+          radialSegs: 20,
+          subdivisions: 3,
+          upHint: new THREE.Vector3(0, 0, 1),
+          colorFn: (u) => {
+            const c = new THREE.Color().copy(colFlank);
+            const bar = 0.5 + 0.5 * Math.sin(u * Math.PI * 9.0);
+            c.lerp(colBarring, bar * (1 - u) * 0.28);
+            c.lerp(new THREE.Color(0x4b4234), THREE.MathUtils.smoothstep(u, 0.58, 0.95) * 0.65);
+            return c;
+          }
+        });
+
+        const legMesh = new THREE.SkinnedMesh(legGeo, trexHideMat);
+        legMesh.castShadow = true;
+        legMesh.receiveShadow = true;
+        legMesh.frustumCulled = false;
+        legMesh.bind(skeleton);
+        group.add(legMesh);
+
+        // Large, powerful 3-toed bird-like theropod foot + curved talons
+        const toeSpecs = [
+          { ang: -0.38, len: 0.50, rad: 0.075 },
+          { ang:  0.00, len: 0.66, rad: 0.088 },
+          { ang:  0.38, len: 0.50, rad: 0.075 }
+        ];
+        for (const ts of toeSpecs) {
+          const toePivot = new THREE.Group();
+          toePivot.position.set(0, -0.105, 0.08);
+          toePivot.rotation.y = ts.ang;
+
+          const toeBody = new THREE.Mesh(new THREE.CapsuleGeometry(ts.rad, ts.len * 0.62, 5, 8), toeMat);
+          toeBody.rotation.x = Math.PI * 0.5;
+          toeBody.scale.set(1.0, 1.0, 0.72);
+          toeBody.position.set(0, 0, ts.len * 0.45);
+          toeBody.castShadow = true;
+          toePivot.add(toeBody);
+
+          const claw = new THREE.Mesh(new THREE.ConeGeometry(ts.rad * 0.82, 0.22, 7), clawMat);
+          claw.position.set(0, -0.01, ts.len * 0.88);
+          claw.rotation.x = Math.PI * 0.47;
+          claw.castShadow = true;
+          toePivot.add(claw);
+
+          L.foot.bone.add(toePivot);
+        }
+
+        // Inner hallux dewclaw on rear of tarsometatarsus
+        const dewclaw = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.13, 6), clawMat);
+        dewclaw.position.set(-L.sideSign * 0.14, -0.26, -0.06);
+        dewclaw.rotation.set(-Math.PI * 0.36, 0, L.sideSign * 0.32);
+        L.ankle.bone.add(dewclaw);
+      }
+
+      return {
+        group,
+        pelvis,
+        spineNodes: [spine1, chest],
+        neckNodes: [neck1, neck2],
+        head,
+        jaw,
+        tongue,
+        tailNodes: [tail1, tail2, tail3, tail4, tail5, tail6, tail7],
+        arms,
+        legs,
+        eyelids
+      };
+    }
+
+    const trex = createFriendlyTRex();
+    scene.add(trex.group);
+
+    // =========================================================================
+    // 4C. PROCEDURAL SKINNED SLEEPING TRICERATOPS HORRIDUS
+    // =========================================================================
+    function buildTaperedHornGeo(ptsList, rBase, rTip, segs = 22, radSegs = 14) {
+      const curve = new THREE.CatmullRomCurve3(ptsList.map(p => new THREE.Vector3(...p)));
+      const cols = radSegs + 1;
+      const vertCount = (segs + 1) * cols;
+      const positions = new Float32Array(vertCount * 3);
+      const colors = new Float32Array(vertCount * 3);
+      const uvs = new Float32Array(vertCount * 2);
+
+      const cBase = new THREE.Color(0x463c2e);
+      const cMid  = new THREE.Color(0xb6a786);
+      const cTip  = new THREE.Color(0xe6dec6);
+      const upRef = new THREE.Vector3(0, 1, 0);
+      const tmp = new THREE.Vector3();
+
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs;
+        const p = curve.getPoint(u);
+        const tan = curve.getTangent(u).normalize();
+        const e1 = new THREE.Vector3().crossVectors(upRef, tan);
+        if (e1.lengthSq() < 1e-4) e1.set(1, 0, 0);
+        e1.normalize();
+        const e2 = new THREE.Vector3().crossVectors(tan, e1).normalize();
+
+        const rad = THREE.MathUtils.lerp(rBase, rTip, Math.pow(u, 0.82));
+        // Subtle keratin growth rings near horn base
+        const ridge = 1.0 + (1.0 - u) * 0.045 * Math.sin(u * Math.PI * 22.0);
+        const col = new THREE.Color();
+        if (u < 0.45) col.copy(cBase).lerp(cMid, u / 0.45);
+        else col.copy(cMid).lerp(cTip, (u - 0.45) / 0.55);
+
+        for (let j = 0; j <= radSegs; j++) {
+          const theta = (j / radSegs) * Math.PI * 2;
+          tmp.copy(p)
+            .addScaledVector(e1, Math.cos(theta) * rad * ridge)
+            .addScaledVector(e2, Math.sin(theta) * rad * ridge);
+
+          const idx = i * cols + j;
+          positions[idx * 3] = tmp.x;
+          positions[idx * 3 + 1] = tmp.y;
+          positions[idx * 3 + 2] = tmp.z;
+          colors[idx * 3] = col.r;
+          colors[idx * 3 + 1] = col.g;
+          colors[idx * 3 + 2] = col.b;
+          uvs[idx * 2] = u * 2.0;
+          uvs[idx * 2 + 1] = j / radSegs;
+        }
+      }
+
+      const indices = [];
+      for (let i = 0; i < segs; i++) {
+        for (let j = 0; j < radSegs; j++) {
+          const a = i * cols + j;
+          const b = a + 1;
+          const c = (i + 1) * cols + j;
+          const d = c + 1;
+          indices.push(a, b, d, a, d, c);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setIndex(indices);
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // Evaluates a point + outward rim normal on the saddle-shaped Triceratops parietosquamosal frill
+    function evalTriceratopsFrillSurface(uNorm, vFrac, thicknessOffset = 0) {
+      // uNorm in [-1, 1] across width, vFrac in [0, 1] from skull base to upper crest
+      const halfW = THREE.MathUtils.lerp(0.54, 1.02, Math.sin(Math.pow(vFrac, 0.65) * Math.PI * 0.78));
+      const archDrop = Math.pow(Math.abs(uNorm), 2.1) * (0.28 * vFrac);
+      const x = uNorm * halfW;
+      const y = 0.22 + vFrac * 1.18 - archDrop;
+      // Saddle scoop: sweeps backward (-Z) as it rises, with forward-cupped lateral wings
+      const z = 0.10 - vFrac * 0.88 + Math.pow(uNorm, 2) * (0.24 * vFrac) + Math.sin(vFrac * Math.PI) * 0.08 + thicknessOffset;
+      return new THREE.Vector3(x, y, z);
+    }
+
+    function buildTriceratopsFrillGeo() {
+      // Watertight 3D curved shield built from deformed high-res box grid
+      const geo = new THREE.BoxGeometry(2.0, 1.0, 0.095, 28, 18, 2);
+      const pos = geo.attributes.position;
+      const colors = new Float32Array(pos.count * 3);
+
+      const cFrillBase = new THREE.Color(0x6e5942);
+      const cFrillWarm = new THREE.Color(0xa8643a);
+      const cFrillDark = new THREE.Color(0x3f2d21);
+      const cFrillRim  = new THREE.Color(0xcba36b);
+
+      for (let i = 0; i < pos.count; i++) {
+        const uNorm = pos.getX(i);             // -1 .. 1
+        const vFrac = pos.getY(i) + 0.5;       //  0 .. 1
+        const wSide = pos.getZ(i) / 0.0475;    // -1 .. 1 (back to front)
+
+        // Taper thickness slightly toward outer margin
+        const edgeDist = Math.max(Math.abs(uNorm), vFrac);
+        const thick = 0.046 * (1.0 - 0.38 * Math.pow(edgeDist, 2)) * wSide;
+
+        // Subtle parietal fossa concavities on front face (+Z) flanking midline ridge
+        const fossa = wSide > 0
+          ? -0.028 * Math.exp(-Math.pow((Math.abs(uNorm) - 0.44) / 0.24, 2) - Math.pow((vFrac - 0.55) / 0.26, 2))
+          : 0;
+
+        const pt = evalTriceratopsFrillSurface(uNorm, vFrac, thick + fossa);
+        pos.setXYZ(i, pt.x, pt.y, pt.z);
+
+        // Vivid natural ceratopsian shield display coloration on front face
+        const c = new THREE.Color().copy(cFrillBase);
+        if (wSide >= 0) {
+          const eyespot = Math.exp(-Math.pow((Math.abs(uNorm) - 0.46) / 0.25, 2) - Math.pow((vFrac - 0.58) / 0.24, 2));
+          const ring = Math.exp(-Math.pow((Math.abs(uNorm) - 0.46) / 0.34, 2) - Math.pow((vFrac - 0.58) / 0.32, 2)) - eyespot;
+          c.lerp(cFrillDark, Math.max(0, eyespot) * 0.65);
+          c.lerp(cFrillWarm, Math.max(0, ring) * 1.15);
+          c.lerp(cFrillRim, THREE.MathUtils.smoothstep(edgeDist, 0.78, 1.0) * 0.45);
+        } else {
+          c.lerp(new THREE.Color(0x8a785e), 0.35);
+        }
+        colors[i * 3] = c.r;
+        colors[i * 3 + 1] = c.g;
+        colors[i * 3 + 2] = c.b;
+      }
+
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function createSleepingTriceratops() {
+      const group = new THREE.Group();
+      const bones = [];
+
+      const root = new THREE.Bone();
+      root.name = 'tricRoot';
+      bones.push(root); // idx 0
+
+      // Curled, low-resting sleeping skeleton right on y = 0 grass
+      const pelvis = makeBone('tric_pelvis', [0, 0.90, -0.95], root, [0, 0, 0], bones);
+      const spine1 = makeBone('tric_spine1', [0, 1.00,  0.15], pelvis.bone, pelvis.worldPos, bones);
+      const chest  = makeBone('tric_chest',  [0, 0.90,  1.18], spine1.bone, spine1.worldPos, bones);
+      const neck   = makeBone('tric_neck',   [0, 0.74,  1.78], chest.bone,  chest.worldPos,  bones);
+      const head   = makeBone('tric_head',   [0, 0.66,  2.22], neck.bone,   neck.worldPos,   bones);
+      const jaw    = makeBone('tric_jaw',    [0, 0.33,  2.38], head.bone,   head.worldPos,   bones);
+
+      // Curled resting ceratopsian tail draped gently onto the grass (+X side)
+      const tail1  = makeBone('tric_tail1',  [0.05, 0.78, -1.78], pelvis.bone, pelvis.worldPos, bones);
+      const tail2  = makeBone('tric_tail2',  [0.18, 0.54, -2.50], tail1.bone,  tail1.worldPos,  bones);
+      const tail3  = makeBone('tric_tail3',  [0.40, 0.33, -3.14], tail2.bone,  tail2.worldPos,  bones);
+      const tail4  = makeBone('tric_tail4',  [0.68, 0.19, -3.66], tail3.bone,  tail3.worldPos,  bones);
+      const tail5  = makeBone('tric_tail5',  [0.95, 0.11, -4.06], tail4.bone,  tail4.worldPos,  bones);
+
+      group.add(root);
+      group.updateMatrixWorld(true);
+
+      const skeleton = new THREE.Skeleton(bones);
+
+      const tricHideMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.80,
+        metalness: 0.02,
+        bumpMap: bumpTex,
+        bumpScale: 0.045
+      });
+
+      const hornMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.52,
+        metalness: 0.05,
+        bumpMap: bumpTex,
+        bumpScale: 0.018
+      });
+
+      const colDorsal = new THREE.Color(0x63513c);
+      const colFlank  = new THREE.Color(0x8a775c);
+      const colBelly  = new THREE.Color(0xcbc0a3);
+      const colRosette = new THREE.Color(0x47392a);
+
+      function tricBodyColorFn(u, theta) {
+        const sinT = Math.sin(theta);
+        const c = new THREE.Color();
+        if (sinT >= 0) {
+          c.copy(colFlank).lerp(colDorsal, Math.pow(sinT, 0.7));
+        } else {
+          c.copy(colFlank).lerp(colBelly, Math.pow(-sinT, 0.8));
+        }
+        // Large polygonal ceratopsian osteoderm mottling on back & flanks
+        const mottle = 0.5 + 0.5 * Math.sin(u * Math.PI * 24.0 + Math.sin(theta * 4.0) * 1.3);
+        c.lerp(colRosette, Math.pow(mottle, 2.2) * Math.max(0, sinT + 0.2) * 0.30);
+        return c;
+      }
+
+      // 1. Massive Barrel Body + Curled Tail Loft (flatBottom rests snugly on y = 0!)
+      const bodyStations = [
+        { pos: [1.14, 0.08, -4.32], rx: 0.025, ry: 0.025, weights: [[tail5.index, 1.0]] },
+        { pos: [0.95, 0.11, -4.06], rx: 0.095, ry: 0.090, flatBottom: 0.55, weights: [[tail5.index, 0.82], [tail4.index, 0.18]] },
+        { pos: [0.68, 0.19, -3.66], rx: 0.195, ry: 0.190, flatBottom: 0.55, weights: [[tail4.index, 0.74], [tail5.index, 0.13], [tail3.index, 0.13]] },
+        { pos: [0.40, 0.33, -3.14], rx: 0.320, ry: 0.320, flatBottom: 0.50, weights: [[tail3.index, 0.74], [tail4.index, 0.13], [tail2.index, 0.13]] },
+        { pos: [0.18, 0.54, -2.50], rx: 0.470, ry: 0.490, topPinch: 0.12, flatBottom: 0.55, weights: [[tail2.index, 0.72], [tail3.index, 0.14], [tail1.index, 0.14]] },
+        { pos: [0.05, 0.78, -1.78], rx: 0.680, ry: 0.720, topPinch: 0.14, flatBottom: 0.68, weights: [[tail1.index, 0.68], [tail2.index, 0.14], [pelvis.index, 0.18]] },
+
+        // Broad Rounded Hips & Enormous Sleeping Barrel Ribcage
+        { pos: [0, 0.90, -0.95], rx: 0.980, ry: 1.020, topPinch: 0.15, flatBottom: 0.82, weights: [[pelvis.index, 0.70], [tail1.index, 0.14], [spine1.index, 0.16]] },
+        { pos: [0, 1.00,  0.15], rx: 1.150, ry: 1.140, topPinch: 0.14, flatBottom: 0.84, weights: [[spine1.index, 0.72], [pelvis.index, 0.14], [chest.index, 0.14]] },
+        { pos: [0, 0.90,  1.18], rx: 0.980, ry: 0.980, topPinch: 0.14, flatBottom: 0.82, weights: [[chest.index, 0.72], [spine1.index, 0.14], [neck.index, 0.14]] },
+        { pos: [0, 0.74,  1.78], rx: 0.680, ry: 0.680, topPinch: 0.10, flatBottom: 0.75, weights: [[neck.index, 0.74], [chest.index, 0.13], [head.index, 0.13]] },
+        { pos: [0, 0.68,  2.24], rx: 0.520, ry: 0.480, flatBottom: 0.70, weights: [[head.index, 0.88], [neck.index, 0.12]] },
+        { pos: [0, 0.68,  2.40], rx: 0.050, ry: 0.050, weights: [[head.index, 1.0]] }
+      ];
+
+      const bodyGeo = buildSkinnedLoft({
+        stations: bodyStations,
+        radialSegs: 30,
+        subdivisions: 4,
+        upHint: new THREE.Vector3(0, 1, 0),
+        colorFn: tricBodyColorFn
+      });
+
+      const bodyMesh = new THREE.SkinnedMesh(bodyGeo, tricHideMat);
+      bodyMesh.castShadow = true;
+      bodyMesh.receiveShadow = true;
+      bodyMesh.frustumCulled = false;
+      bodyMesh.bind(skeleton);
+      group.add(bodyMesh);
+
+      // 2. Four Tucked/Folded Sleeping Legs Resting Comfortably on the Grass
+      const hoofMat = new THREE.MeshStandardMaterial({ color: 0x383127, roughness: 0.60 });
+      for (const s of [-1, 1]) {
+        // Folded Front Limb (tucked beside shoulder, forearm resting forward on grass)
+        const fStations = [
+          { pos: [s * 0.74, 0.84, 1.18], rx: 0.34, ry: 0.36, flatBottom: 0.3, weights: [[chest.index, 1.0]] },
+          { pos: [s * 1.08, 0.46, 0.94], rx: 0.27, ry: 0.26, flatBottom: 0.5, weights: [[chest.index, 1.0]] },
+          { pos: [s * 1.15, 0.22, 1.28], rx: 0.22, ry: 0.19, flatBottom: 0.75, weights: [[chest.index, 1.0]] },
+          { pos: [s * 1.06, 0.16, 1.72], rx: 0.24, ry: 0.16, flatBottom: 0.85, weights: [[chest.index, 1.0]] },
+          { pos: [s * 1.02, 0.13, 1.88], rx: 0.03, ry: 0.03, flatBottom: 0.85, weights: [[chest.index, 1.0]] }
+        ];
+        const fGeo = buildSkinnedLoft({
+          stations: fStations,
+          radialSegs: 16,
+          subdivisions: 3,
+          upHint: new THREE.Vector3(0, 1, 0),
+          colorFn: () => new THREE.Color().copy(colFlank).lerp(colDorsal, 0.22)
+        });
+        const fMesh = new THREE.SkinnedMesh(fGeo, tricHideMat);
+        fMesh.castShadow = true;
+        fMesh.receiveShadow = true;
+        fMesh.bind(skeleton);
+        group.add(fMesh);
+
+        for (let h = -1.5; h <= 1.5; h += 1.0) {
+          const hoof = new THREE.Mesh(new THREE.SphereGeometry(0.058, 7, 6), hoofMat);
+          hoof.scale.set(0.9, 0.65, 1.35);
+          hoof.position.set(s * 1.03 + h * 0.055, 0.06, 1.84 - Math.abs(h) * 0.03);
+          chest.bone.updateMatrixWorld(true);
+          chest.bone.worldToLocal(hoof.position);
+          chest.bone.add(hoof);
+        }
+
+        // Folded Hind Limb (tucked comfortably beside flank)
+        const bStations = [
+          { pos: [s * 0.78, 0.88, -0.95], rx: 0.40, ry: 0.44, flatBottom: 0.3, weights: [[pelvis.index, 1.0]] },
+          { pos: [s * 1.18, 0.48, -0.44], rx: 0.31, ry: 0.29, flatBottom: 0.55, weights: [[pelvis.index, 1.0]] },
+          { pos: [s * 1.20, 0.24, -0.98], rx: 0.23, ry: 0.20, flatBottom: 0.78, weights: [[pelvis.index, 1.0]] },
+          { pos: [s * 1.12, 0.16, -0.52], rx: 0.25, ry: 0.16, flatBottom: 0.85, weights: [[pelvis.index, 1.0]] },
+          { pos: [s * 1.08, 0.13, -0.34], rx: 0.03, ry: 0.03, flatBottom: 0.85, weights: [[pelvis.index, 1.0]] }
+        ];
+        const bGeo = buildSkinnedLoft({
+          stations: bStations,
+          radialSegs: 16,
+          subdivisions: 3,
+          upHint: new THREE.Vector3(0, 1, 0),
+          colorFn: () => new THREE.Color().copy(colFlank).lerp(colDorsal, 0.25)
+        });
+        const bMesh = new THREE.SkinnedMesh(bGeo, tricHideMat);
+        bMesh.castShadow = true;
+        bMesh.receiveShadow = true;
+        bMesh.bind(skeleton);
+        group.add(bMesh);
+
+        for (let h = -1; h <= 1; h++) {
+          const hoof = new THREE.Mesh(new THREE.SphereGeometry(0.065, 7, 6), hoofMat);
+          hoof.scale.set(0.95, 0.65, 1.4);
+          hoof.position.set(s * 1.09 + h * 0.065, 0.06, -0.37 - Math.abs(h) * 0.03);
+          pelvis.bone.updateMatrixWorld(true);
+          pelvis.bone.worldToLocal(hoof.position);
+          pelvis.bone.add(hoof);
+        }
+      }
+
+      // 3. Sculpted Triceratops Skull: Saddle Frill + 13 Epoccipitals + 2 Long Brow Horns + Nasal Horn + Parrot Beak
+      // Coordinates local to `head.bone` (world [0, 0.66, 2.22])
+      const beakMat = new THREE.MeshStandardMaterial({ color: 0x3b3328, roughness: 0.56 });
+      const epoccipitalMat = new THREE.MeshStandardMaterial({ color: 0xd0c2a2, roughness: 0.58 });
+      const lidClosedMat = new THREE.MeshStandardMaterial({ color: 0x564634, roughness: 0.82 });
+      const nostrilHoleMat = new THREE.MeshBasicMaterial({ color: 0x1f1914 });
+      const eyeAmberMat = new THREE.MeshPhysicalMaterial({ color: 0xdfa034, roughness: 0.08, clearcoat: 1.0 });
+
+      const skullStations = [
+        { pos: [0,  0.06, -0.18], rx: 0.52, ry: 0.42, boxiness: 0.55, topNarrow: 0.15, flatBottom: 0.72 },
+        { pos: [0,  0.14,  0.20], rx: 0.58, ry: 0.48, boxiness: 0.68, topNarrow: 0.24, flatBottom: 0.78 },
+        { pos: [0,  0.04,  0.58], rx: 0.34, ry: 0.40, boxiness: 0.72, topNarrow: 0.34, flatBottom: 0.84 },
+        { pos: [0, -0.02,  0.98], rx: 0.25, ry: 0.34, boxiness: 0.68, topNarrow: 0.38, flatBottom: 0.86 },
+        { pos: [0, -0.14,  1.28], rx: 0.15, ry: 0.24, boxiness: 0.62, topNarrow: 0.46, flatBottom: 0.62 },
+        { pos: [0, -0.27,  1.45], rx: 0.03, ry: 0.05, boxiness: 0.45, topNarrow: 0.50, flatBottom: 0.40 }
+      ];
+      const skullGeo = buildChiseledLoft({
+        stations: skullStations,
+        radialSegs: 26,
+        subdivisions: 4,
+        upHint: new THREE.Vector3(0, 1, 0),
+        colorFn: (u, theta) => {
+          const sinT = Math.sin(theta);
+          // Dark keratinous hooked parrot-like rostral beak at front of snout (u > 0.74)
+          if (u > 0.74) {
+            return new THREE.Color(0x3f362a).lerp(new THREE.Color(0x635542), (1 - u) * 2.5);
+          }
+          const c = new THREE.Color().copy(colFlank);
+          if (sinT > 0) c.lerp(colDorsal, Math.pow(sinT, 0.7));
+          else c.lerp(colBelly, 0.25);
+          return c;
+        }
+      });
+      const skullMesh = new THREE.Mesh(skullGeo, tricHideMat);
+      skullMesh.castShadow = true;
+      skullMesh.receiveShadow = true;
+      head.bone.add(skullMesh);
+
+      // Massive Saddle-Shaped Parietosquamosal Frill Shield
+      const frillMesh = new THREE.Mesh(buildTriceratopsFrillGeo(), tricHideMat);
+      frillMesh.castShadow = true;
+      frillMesh.receiveShadow = true;
+      head.bone.add(frillMesh);
+
+      // 13 Triangular Epoccipital Marginal Spikes ringing the outer frill arch!
+      const epocCount = 13;
+      for (let e = 0; e < epocCount; e++) {
+        const t = e / (epocCount - 1); // 0 (right base) -> 0.5 (top center) -> 1 (left base)
+        const ang = (t - 0.5) * Math.PI * 0.94;
+        const uNorm = Math.sin(ang);
+        const vFrac = 0.22 + Math.cos(ang) * 0.78;
+        const pRim = evalTriceratopsFrillSurface(uNorm, vFrac, 0);
+        const pIn  = evalTriceratopsFrillSurface(uNorm * 0.88, Math.max(0, vFrac - 0.08), 0);
+        const outDir = pRim.clone().sub(pIn).normalize();
+
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.082, 0.19, 5), epoccipitalMat);
+        spike.scale.set(1.15, 1.0, 0.48);
+        spike.position.copy(pRim).addScaledVector(outDir, 0.065);
+        spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), outDir);
+        spike.castShadow = true;
+        head.bone.add(spike);
+      }
+
+      // Stout Upcurved Nasal Horn right behind the rostral beak
+      const nasalHornGeo = buildTaperedHornGeo([
+        [0, 0.26, 0.96],
+        [0, 0.42, 1.05],
+        [0, 0.58, 1.18]
+      ], 0.095, 0.010, 16, 12);
+      const nasalHorn = new THREE.Mesh(nasalHornGeo, hornMat);
+      nasalHorn.castShadow = true;
+      head.bone.add(nasalHorn);
+
+      // Two Long Iconic Forward-Sweeping Supraorbital Brow Horns (~1.25m each!) + Epijugal Cheek Spikes + Sleeping Eyes
+      const eyelids = [];
+      for (const s of [-1, 1]) {
+        const browHornGeo = buildTaperedHornGeo([
+          [s * 0.30, 0.38, 0.22],
+          [s * 0.44, 0.68, 0.60],
+          [s * 0.52, 0.94, 1.08],
+          [s * 0.47, 1.14, 1.54]
+        ], 0.135, 0.010, 24, 14);
+        const browHorn = new THREE.Mesh(browHornGeo, hornMat);
+        browHorn.castShadow = true;
+        browHorn.receiveShadow = true;
+        head.bone.add(browHorn);
+
+        // Pointed epijugal cheek boss flaring sideways below orbit
+        const epijugal = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.24, 6), epoccipitalMat);
+        epijugal.position.set(s * 0.60, -0.06, 0.14);
+        epijugal.rotation.set(0.1, 0, -s * 1.32);
+        epijugal.castShadow = true;
+        head.bone.add(epijugal);
+
+        // Large ceratopsian nostril cavity
+        const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), nostrilHoleMat);
+        nostril.scale.set(0.45, 0.85, 1.35);
+        nostril.position.set(s * 0.21, -0.02, 1.05);
+        head.bone.add(nostril);
+
+        // Peacefully CLOSED Sleeping Eye (with drowsy peek capability when clicked!)
+        const eyeGroup = new THREE.Group();
+        eyeGroup.position.set(s * 0.38, 0.15, 0.28);
+        eyeGroup.rotation.y = s * 0.24;
+
+        const eyeball = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), eyeAmberMat);
+        eyeGroup.add(eyeball);
+
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), nostrilHoleMat);
+        pupil.position.set(s * 0.032, 0, 0.016);
+        eyeGroup.add(pupil);
+
+        const upperLid = new THREE.Mesh(
+          new THREE.SphereGeometry(0.064, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.53),
+          lidClosedMat
+        );
+        // Closed at rest (-s * 0.32 meets lower lid cleanly!)
+        upperLid.rotation.z = -s * 0.30;
+        eyeGroup.add(upperLid);
+
+        const lowerLid = new THREE.Mesh(
+          new THREE.SphereGeometry(0.063, 12, 8, 0, Math.PI * 2, Math.PI * 0.47, Math.PI * 0.53),
+          lidClosedMat
+        );
+        lowerLid.rotation.z = s * 0.30;
+        eyeGroup.add(lowerLid);
+
+        eyelids.push({ upperLid, lowerLid, side: s });
+        head.bone.add(eyeGroup);
+      }
+
+      // Hooked Lower Predentary Beak (`jaw.bone` at world [0, 0.33, 2.38]) — parts gently on snore exhales!
+      const jawStations = [
+        { pos: [0, 0.04, -0.10], rx: 0.30, ry: 0.14, boxiness: 0.60, topNarrow: 0.1, flatTop: 0.80 },
+        { pos: [0, 0.03,  0.34], rx: 0.22, ry: 0.12, boxiness: 0.65, topNarrow: 0.1, flatTop: 0.85 },
+        { pos: [0, 0.04,  0.78], rx: 0.14, ry: 0.11, boxiness: 0.65, topNarrow: 0.2, flatTop: 0.85 },
+        { pos: [0, 0.08,  1.08], rx: 0.08, ry: 0.09, boxiness: 0.55, topNarrow: 0.3, flatTop: 0.60 },
+        { pos: [0, 0.13,  1.18], rx: 0.02, ry: 0.03, boxiness: 0.40, topNarrow: 0.3, flatTop: 0.40 }
+      ];
+      const jawGeo = buildChiseledLoft({
+        stations: jawStations,
+        radialSegs: 18,
+        subdivisions: 3,
+        upHint: new THREE.Vector3(0, 1, 0),
+        colorFn: (u) => u > 0.68 ? new THREE.Color(0x3b3328) : new THREE.Color().copy(colFlank).lerp(colBelly, 0.45)
+      });
+      const jawMesh = new THREE.Mesh(jawGeo, tricHideMat);
+      jawMesh.castShadow = true;
+      jawMesh.receiveShadow = true;
+      jaw.bone.add(jawMesh);
+
+      // Anchor point near snout/nostrils for floating "Z" snore sprites & breath mist
+      const snoreAnchor = new THREE.Object3D();
+      snoreAnchor.position.set(0.12, 0.18, 1.18);
+      head.bone.add(snoreAnchor);
+
+      // Cozy relaxed sleeping roll onto left flank
+      root.rotation.z = 0.09;
+      head.bone.rotation.z = 0.11;
+      head.bone.rotation.x = 0.06;
+
+      return {
+        group,
+        root,
+        pelvis,
+        spineNodes: [spine1, chest],
+        neck,
+        head,
+        jaw,
+        tailNodes: [tail1, tail2, tail3, tail4, tail5],
+        eyelids,
+        snoreAnchor
+      };
+    }
+
+    const triceratops = createSleepingTriceratops();
+    triceratops.group.position.set(
+      TRIC_POS.x,
+      getTerrainHeight(TRIC_POS.x, TRIC_POS.z),
+      TRIC_POS.z
+    );
+    triceratops.group.rotation.y = TRIC_YAW;
+    scene.add(triceratops.group);
+
+    // =========================================================================
+    // 5. FOOTSTEP DUST, FALLING FOLIAGE & ATMOSPHERIC PARTICLES
+    // =========================================================================
+    const dustPuffs = [];
+    const dustGeo = new THREE.SphereGeometry(0.24, 8, 6);
+    const dustMatBase = new THREE.MeshLambertMaterial({
+      color: 0xa89978,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false
+    });
+
+    function spawnFootstepDust(worldPos) {
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 5) * Math.PI * 2 + Math.random() * 0.6;
+        const m = new THREE.Mesh(dustGeo, dustMatBase.clone());
+        m.position.set(
+          worldPos.x + Math.cos(ang) * 0.32,
+          worldPos.y + 0.08,
+          worldPos.z + Math.sin(ang) * 0.32
+        );
+        const s = 0.55 + Math.random() * 0.45;
+        m.scale.set(s, s * 0.55, s);
+        scene.add(m);
+        dustPuffs.push({
+          mesh: m,
+          vx: Math.cos(ang) * (0.55 + Math.random() * 0.45),
+          vy: 0.28 + Math.random() * 0.25,
+          vz: Math.sin(ang) * (0.55 + Math.random() * 0.45),
+          age: 0,
+          life: 0.95 + Math.random() * 0.35
+        });
+      }
+    }
+
+    // Floating prehistoric pollen / golden dust motes
+    const moteCount = 220;
+    const moteGeo = new THREE.BufferGeometry();
+    const motePositions = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i++) {
+      motePositions[i * 3] = (Math.random() - 0.5) * 48;
+      motePositions[i * 3 + 1] = 0.6 + Math.random() * 11;
+      motePositions[i * 3 + 2] = (Math.random() - 0.5) * 48;
+    }
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
+    const moteMat = new THREE.PointsMaterial({
+      color: 0xffe8b5,
+      size: 0.09,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false
+    });
+    const motes = new THREE.Points(moteGeo, moteMat);
+    scene.add(motes);
+
+    // Floating sleep "Z" sprites & soft nostril breath puffs for the snoring Triceratops
+    function createSleepZTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 128, 128);
+      ctx.font = 'bold 86px Georgia, "Times New Roman", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(20, 28, 22, 0.55)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
+      ctx.fillStyle = '#fff3d1';
+      ctx.fillText('Z', 64, 66);
+      const tex = new THREE.CanvasTexture(c);
+      return tex;
+    }
+
+    const sleepZTex = createSleepZTexture();
+    const snoreZList = [];
+
+    function spawnSnoreZ(worldPos, sizeScale = 1.0) {
+      const mat = new THREE.SpriteMaterial({
+        map: sleepZTex,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.position.set(
+        worldPos.x + (Math.random() - 0.5) * 0.12,
+        worldPos.y + 0.12,
+        worldPos.z + (Math.random() - 0.5) * 0.12
+      );
+      sprite.scale.setScalar(0.18 * sizeScale);
+      scene.add(sprite);
+      snoreZList.push({
+        sprite,
+        baseX: sprite.position.x,
+        baseZ: sprite.position.z,
+        age: 0,
+        life: 2.9,
+        sizeScale,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function spawnSnoreBreathMist(worldPos) {
+      for (let i = 0; i < 2; i++) {
+        const m = new THREE.Mesh(dustGeo, new THREE.MeshBasicMaterial({
+          color: 0xf5efe0,
+          transparent: true,
+          opacity: 0.22,
+          depthWrite: false
+        }));
+        m.position.set(
+          worldPos.x + (Math.random() - 0.5) * 0.14,
+          worldPos.y - 0.04,
+          worldPos.z + (Math.random() - 0.5) * 0.14
+        );
+        m.scale.setScalar(0.28);
+        scene.add(m);
+        dustPuffs.push({
+          mesh: m,
+          vx: Math.sin(TRIC_YAW) * (0.32 + Math.random() * 0.18) + (Math.random() - 0.5) * 0.15,
+          vy: 0.14 + Math.random() * 0.10,
+          vz: Math.cos(TRIC_YAW) * (0.32 + Math.random() * 0.18) + (Math.random() - 0.5) * 0.15,
+          age: 0,
+          life: 1.25
+        });
+      }
+    }
+
+    // =========================================================================
+    // 6. SYNTHESIZED WEB AUDIO SAUROPOD BELLOW & FOOTSTEPS
+    // =========================================================================
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function playSauropodBellow() {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const dur = 2.75;
+
+      // Deep resonant dual-oscillator horn/throat call + lowpass formant sweep
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.001, now);
+      master.gain.exponentialRampToValueAtTime(0.32, now + 0.38);
+      master.gain.setValueAtTime(0.30, now + 1.45);
+      master.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      master.connect(ctx.destination);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.Q.setValueAtTime(4.2, now);
+      filter.frequency.setValueAtTime(145, now);
+      filter.frequency.exponentialRampToValueAtTime(360, now + 0.75);
+      filter.frequency.exponentialRampToValueAtTime(130, now + dur);
+      filter.connect(master);
+
+      const osc1 = ctx.createOscillator();
+      osc1.type = 'sawtooth';
+      osc1.frequency.setValueAtTime(58, now);
+      osc1.frequency.exponentialRampToValueAtTime(92, now + 0.68);
+      osc1.frequency.exponentialRampToValueAtTime(74, now + 1.65);
+      osc1.frequency.exponentialRampToValueAtTime(46, now + dur);
+
+      const osc2 = ctx.createOscillator();
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(116.5, now);
+      osc2.frequency.exponentialRampToValueAtTime(183, now + 0.68);
+      osc2.frequency.exponentialRampToValueAtTime(91, now + dur);
+
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(36, now);
+      sub.frequency.exponentialRampToValueAtTime(52, now + 0.7);
+      sub.frequency.exponentialRampToValueAtTime(29, now + dur);
+
+      osc1.connect(filter);
+      osc2.connect(filter);
+      sub.connect(master);
+
+      osc1.start(now);
+      osc2.start(now);
+      sub.start(now);
+      osc1.stop(now + dur + 0.05);
+      osc2.stop(now + dur + 0.05);
+      sub.stop(now + dur + 0.05);
+    }
+
+    function playTRexChirp() {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      // Deep-chested friendly T. rex chuff-rumble + upbeat curious vocal call
+      const rumbleGain = ctx.createGain();
+      rumbleGain.gain.setValueAtTime(0.001, now);
+      rumbleGain.gain.exponentialRampToValueAtTime(0.24, now + 0.12);
+      rumbleGain.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+      rumbleGain.connect(ctx.destination);
+
+      const rumbleFilter = ctx.createBiquadFilter();
+      rumbleFilter.type = 'lowpass';
+      rumbleFilter.frequency.setValueAtTime(190, now);
+      rumbleFilter.connect(rumbleGain);
+
+      const chestSub = ctx.createOscillator();
+      chestSub.type = 'sawtooth';
+      chestSub.frequency.setValueAtTime(68, now);
+      chestSub.frequency.exponentialRampToValueAtTime(96, now + 0.32);
+      chestSub.frequency.exponentialRampToValueAtTime(54, now + 1.15);
+      chestSub.connect(rumbleFilter);
+      chestSub.start(now);
+      chestSub.stop(now + 1.2);
+
+      const notes = [
+        { t0: 0.04, dur: 0.36, fStart: 135, fPeak: 245, fEnd: 175 },
+        { t0: 0.44, dur: 0.62, fStart: 155, fPeak: 295, fEnd: 130 }
+      ];
+
+      for (const n of notes) {
+        const start = now + n.t0;
+        const end = start + n.dur;
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(0.20, start + 0.07);
+        gain.gain.exponentialRampToValueAtTime(0.001, end);
+        gain.connect(ctx.destination);
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.Q.setValueAtTime(2.4, start);
+        filter.frequency.setValueAtTime(n.fStart * 1.9, start);
+        filter.frequency.exponentialRampToValueAtTime(n.fPeak * 2.2, start + n.dur * 0.45);
+        filter.frequency.exponentialRampToValueAtTime(n.fEnd * 1.7, end);
+        filter.connect(gain);
+
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(n.fStart, start);
+        osc.frequency.exponentialRampToValueAtTime(n.fPeak, start + n.dur * 0.42);
+        osc.frequency.exponentialRampToValueAtTime(n.fEnd, end);
+
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.frequency.setValueAtTime(19, start);
+        lfoGain.gain.setValueAtTime(11, start);
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+
+        osc.connect(filter);
+        osc.start(start);
+        lfo.start(start);
+        osc.stop(end + 0.03);
+        lfo.stop(end + 0.03);
+      }
+    }
+
+    // Gentle synthesized rhythmic snoring for the sleeping Triceratops
+    let snoreNoiseBuf = null;
+    function playTriceratopsSnore(gainBoost = 1.0) {
+      if (!audioCtx || audioCtx.state !== 'running') return;
+
+      const distCam = camera.position.distanceTo(triceratops.group.position);
+      const distAtten = THREE.MathUtils.clamp(1.0 - (distCam - 8.0) / 34.0, 0.12, 1.0);
+      const vol = 0.055 * distAtten * gainBoost;
+      if (vol < 0.004) return;
+
+      const now = audioCtx.currentTime;
+
+      if (!snoreNoiseBuf) {
+        snoreNoiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 2, audioCtx.sampleRate);
+        const ch = snoreNoiseBuf.getChannelData(0);
+        for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+      }
+
+      // 1. Soft low-frequency nasal snore purr on inhale/peak
+      const purrGain = audioCtx.createGain();
+      purrGain.gain.setValueAtTime(0.0005, now);
+      purrGain.gain.exponentialRampToValueAtTime(vol, now + 0.35);
+      purrGain.gain.exponentialRampToValueAtTime(0.0005, now + 1.25);
+      purrGain.connect(audioCtx.destination);
+
+      const purrFilter = audioCtx.createBiquadFilter();
+      purrFilter.type = 'lowpass';
+      purrFilter.frequency.setValueAtTime(125, now);
+      purrFilter.connect(purrGain);
+
+      const purrOsc = audioCtx.createOscillator();
+      purrOsc.type = 'sawtooth';
+      purrOsc.frequency.setValueAtTime(52, now);
+      purrOsc.frequency.linearRampToValueAtTime(64, now + 0.45);
+      purrOsc.frequency.linearRampToValueAtTime(48, now + 1.25);
+
+      const rattleLfo = audioCtx.createOscillator();
+      const rattleGain = audioCtx.createGain();
+      rattleLfo.frequency.setValueAtTime(16, now);
+      rattleGain.gain.setValueAtTime(8, now);
+      rattleLfo.connect(rattleGain);
+      rattleGain.connect(purrOsc.frequency);
+
+      purrOsc.connect(purrFilter);
+      purrOsc.start(now);
+      rattleLfo.start(now);
+      purrOsc.stop(now + 1.3);
+      rattleLfo.stop(now + 1.3);
+
+      // 2. Soft airy whistle-sigh on exhale
+      const sighStart = now + 1.15;
+      const sighDur = 1.35;
+      const noiseSrc = audioCtx.createBufferSource();
+      noiseSrc.buffer = snoreNoiseBuf;
+
+      const bandpass = audioCtx.createBiquadFilter();
+      bandpass.type = 'bandpass';
+      bandpass.Q.setValueAtTime(4.5, sighStart);
+      bandpass.frequency.setValueAtTime(340, sighStart);
+      bandpass.frequency.exponentialRampToValueAtTime(220, sighStart + sighDur);
+
+      const sighGain = audioCtx.createGain();
+      sighGain.gain.setValueAtTime(0.0005, sighStart);
+      sighGain.gain.exponentialRampToValueAtTime(vol * 0.65, sighStart + 0.28);
+      sighGain.gain.exponentialRampToValueAtTime(0.0005, sighStart + sighDur);
+
+      noiseSrc.connect(bandpass);
+      bandpass.connect(sighGain);
+      sighGain.connect(audioCtx.destination);
+      noiseSrc.start(sighStart);
+      noiseSrc.stop(sighStart + sighDur + 0.05);
+    }
+
+    // =========================================================================
+    // 7. ANIMATION STATE MACHINE, INDEPENDENT T. REX ROAMING AI & UI CONTROLS
+    // =========================================================================
+    const state = {
+      mode: 'roam',       // Controls Brontosaurus ('roam' | 'walk' | 'graze' | 'idle'); T. rex roams independently!
+      focus: 'all',       // 'all' | 'triceratops' | 'trex' | 'bronto'
+      followCam: true,
+      speed: 1.0,
+      roamAngle: 0.35,
+      brontoTurnRate: 0.0,
+      walkCycle: 0,
+      trexWalkCycle: 0.15,
+      walkBlend: 1.0,
+      grazeBlend: 0.0,
+      bellowTimer: 0.0,
+      trexGreetTimer: 0.0,
+      trexReplyTimer: -1.0,
+      tricPeekTimer: 0.0,
+      snoreCyclePrev: 0.0,
+      zSpawnStage: 0,
+      blinkTimer: 2.2,
+      blinkValue: 0.0,
+      trexBlinkTimer: 1.6,
+      trexBlinkValue: 0.0,
+      prevAnchor: new THREE.Vector3()
+    };
+
+    // Autonomous roaming controller for the Friendly T. rex
+    const trexAI = {
+      phase: 'roaming',     // 'roaming' | 'curious_pause'
+      targetX: 7.5,
+      targetZ: 14.8,
+      legTimer: 0.0,
+      pauseTimer: 0.0,
+      walkBlend: 1.0,
+      turnRate: 0.0,
+      slopePitch: 0.0,
+      lookYawTarget: 0.0,
+      lookYaw: 0.0
+    };
+
+    // Brontosaurus track curves wide outward around TRIC_POS (11.0, -7.2) so it NEVER steps over the sleeping Triceratops!
+    const TRIC_TRACK_ANGLE = Math.atan2(TRIC_POS.z, TRIC_POS.x) + 0.10;
+    const brontoPtA = new THREE.Vector3();
+    const brontoPtB = new THREE.Vector3();
+
+    function evalBrontoTrackPoint(angle, outVec) {
+      const dAng = Math.atan2(Math.sin(angle - TRIC_TRACK_ANGLE), Math.cos(angle - TRIC_TRACK_ANGLE));
+      const detourBulge = 6.2 * Math.exp(-0.5 * Math.pow(dAng / 0.50, 2));
+      const r = ROAM_RADIUS + detourBulge;
+      const x = Math.cos(angle) * r;
+      const z = Math.sin(angle) * r;
+      return outVec.set(x, getTerrainHeight(x, z), z);
+    }
+
+    function updateBrontoRoamTransform(angle) {
+      evalBrontoTrackPoint(angle, bronto.group.position);
+      const eps = 0.003;
+      evalBrontoTrackPoint(angle - eps, brontoPtA);
+      evalBrontoTrackPoint(angle + eps, brontoPtB);
+      const tx = (brontoPtB.x - brontoPtA.x) / (2 * eps);
+      const tz = (brontoPtB.z - brontoPtA.z) / (2 * eps);
+      bronto.group.rotation.y = Math.atan2(tx, tz);
+      return Math.max(8.0, Math.hypot(tx, tz)); // ds / dAngle for exact constant foot speed!
+    }
+
+    function pickTRexWaypoint() {
+      const curX = trex.group.position.x;
+      const curZ = trex.group.position.z;
+      const bx = bronto.group.position.x;
+      const bz = bronto.group.position.z;
+
+      let bestX = -curX * 0.85;
+      let bestZ = -curZ * 0.85;
+      let bestScore = -1e9;
+
+      for (let i = 0; i < 28; i++) {
+        const r = 9.6 + Math.random() * 14.8; // Explore meadows, shore & groves (9.6m..24.4m)
+        const ang = Math.random() * Math.PI * 2;
+        const cx = Math.cos(ang) * r;
+        const cz = Math.sin(ang) * r;
+
+        let minObsClearance = 999;
+        for (const obs of envObstacles) {
+          const d = Math.hypot(cx - obs.x, cz - obs.z) - obs.r;
+          if (d < minObsClearance) minObsClearance = d;
+        }
+        if (minObsClearance < 2.4) continue;
+
+        const distBronto = Math.hypot(cx - bx, cz - bz);
+        if (distBronto < 7.5) continue;
+
+        const distSelf = Math.hypot(cx - curX, cz - curZ);
+        // Prefer purposeful strolls across different sectors of the clearing
+        const score = Math.min(distSelf, 22.0) * 1.2 + Math.min(minObsClearance, 6.0) * 1.5 - Math.abs(r - 15.5) * 0.25;
+        if (score > bestScore) {
+          bestScore = score;
+          bestX = cx;
+          bestZ = cz;
+        }
+      }
+
+      trexAI.targetX = bestX;
+      trexAI.targetZ = bestZ;
+      trexAI.legTimer = 0.0;
+    }
+
+    function updateTRexAutonomousAI(dt) {
+      // In 'walk' mode ("Walk in Place"), let both dinosaurs walk stationary for close-up inspection
+      if (state.mode === 'walk') {
+        trexAI.walkBlend = THREE.MathUtils.lerp(trexAI.walkBlend, 1.0, 1 - Math.exp(-dt * 4.5));
+        trexAI.turnRate = THREE.MathUtils.lerp(trexAI.turnRate, 0.0, 1 - Math.exp(-dt * 5.0));
+        return;
+      }
+
+      const pos = trex.group.position;
+      const dxGoal = trexAI.targetX - pos.x;
+      const dzGoal = trexAI.targetZ - pos.z;
+      const distGoal = Math.hypot(dxGoal, dzGoal);
+
+      if (trexAI.phase === 'roaming') {
+        trexAI.legTimer += dt * state.speed;
+        if (distGoal < 2.6 || trexAI.legTimer > 15.5) {
+          trexAI.phase = 'curious_pause';
+          trexAI.pauseTimer = 2.2 + Math.random() * 2.6;
+          trexAI.lookYawTarget = (Math.random() - 0.5) * 0.75;
+          // If pausing near his buddy Brontosaurus, do a friendly greeting wave!
+          if (pos.distanceTo(bronto.group.position) < 13.5 && state.trexGreetTimer <= 0 && Math.random() < 0.55) {
+            state.trexGreetTimer = 2.1;
+          }
+        }
+      } else {
+        trexAI.pauseTimer -= dt;
+        if (Math.random() < dt * 0.9) {
+          trexAI.lookYawTarget = (Math.random() - 0.5) * 0.85;
+        }
+        if (trexAI.pauseTimer <= 0) {
+          pickTRexWaypoint();
+          trexAI.phase = 'roaming';
+          trexAI.lookYawTarget = 0.0;
+        }
+      }
+
+      const wantWalk = trexAI.phase === 'roaming' ? 1.0 : 0.0;
+      trexAI.walkBlend = THREE.MathUtils.lerp(trexAI.walkBlend, wantWalk, 1 - Math.exp(-dt * 3.8));
+      trexAI.lookYaw = THREE.MathUtils.lerp(trexAI.lookYaw, trexAI.lookYawTarget, 1 - Math.exp(-dt * 2.6));
+
+      if (trexAI.walkBlend < 0.015) {
+        trexAI.turnRate = THREE.MathUtils.lerp(trexAI.turnRate, 0.0, 1 - Math.exp(-dt * 6.0));
+        return;
+      }
+
+      // Compute smooth steering direction + obstacle, pond & Brontosaurus avoidance
+      let steerX = dxGoal / Math.max(distGoal, 0.001);
+      let steerZ = dzGoal / Math.max(distGoal, 0.001);
+
+      // Keep dry outside central pond
+      const distPond = Math.hypot(pos.x, pos.z);
+      if (distPond < 9.6 && distPond > 0.001) {
+        const push = Math.pow((9.6 - distPond) / 3.0, 1.4) * 2.8;
+        steerX += (pos.x / distPond) * push;
+        steerZ += (pos.z / distPond) * push;
+      } else if (distPond > 25.5) {
+        const pull = ((distPond - 25.5) / 3.5) * 2.2;
+        steerX -= (pos.x / distPond) * pull;
+        steerZ -= (pos.z / distPond) * pull;
+      }
+
+      // Avoid trees, boulders & cycads
+      for (const obs of envObstacles) {
+        const ox = pos.x - obs.x;
+        const oz = pos.z - obs.z;
+        const d = Math.hypot(ox, oz);
+        const safeR = obs.r + 3.0;
+        if (d < safeR && d > 0.001) {
+          const wPush = Math.pow((safeR - d) / 3.0, 1.5) * 2.4;
+          steerX += (ox / d) * wPush;
+          steerZ += (oz / d) * wPush;
+        }
+      }
+
+      // Avoid Brontosaurus's full body span (pelvis, chest/neck, and tail)
+      const bPos = bronto.group.position;
+      const bSin = Math.sin(bronto.group.rotation.y);
+      const bCos = Math.cos(bronto.group.rotation.y);
+      const brontoHull = [
+        { x: bPos.x, z: bPos.z, r: 7.2 },
+        { x: bPos.x + bSin * 3.8, z: bPos.z + bCos * 3.8, r: 6.4 },
+        { x: bPos.x - bSin * 5.2, z: bPos.z - bCos * 5.2, r: 6.0 }
+      ];
+      for (const bh of brontoHull) {
+        const bx = pos.x - bh.x;
+        const bz = pos.z - bh.z;
+        const d = Math.hypot(bx, bz);
+        if (d < bh.r && d > 0.001) {
+          const bPush = Math.pow((bh.r - d) / bh.r, 1.3) * 3.4;
+          steerX += (bx / d) * bPush;
+          steerZ += (bz / d) * bPush;
+        }
+      }
+
+      const desiredYaw = Math.atan2(steerX, steerZ);
+      const curYaw = trex.group.rotation.y;
+      const yawDiff = Math.atan2(Math.sin(desiredYaw - curYaw), Math.cos(desiredYaw - curYaw));
+      const maxTurn = 0.92 * dt * (0.3 + 0.7 * trexAI.walkBlend);
+      const turnStep = THREE.MathUtils.clamp(yawDiff * 2.1 * dt, -maxTurn, maxTurn);
+      trex.group.rotation.y = curYaw + turnStep;
+
+      const instTurnRate = turnStep / Math.max(dt, 1e-4);
+      trexAI.turnRate = THREE.MathUtils.lerp(trexAI.turnRate, instTurnRate, 1 - Math.exp(-dt * 5.5));
+
+      // Advance forward at stride-matched T. rex walking speed
+      const moveSpeed = 2.75 * state.speed * trexAI.walkBlend;
+      const fwdX = Math.sin(trex.group.rotation.y);
+      const fwdZ = Math.cos(trex.group.rotation.y);
+      let nx = pos.x + fwdX * moveSpeed * dt;
+      let nz = pos.z + fwdZ * moveSpeed * dt;
+
+      // Hard shoreline guard so feet never enter pond water
+      const newDistPond = Math.hypot(nx, nz);
+      if (newDistPond < 7.9 && newDistPond > 0.001) {
+        nx = (nx / newDistPond) * 7.9;
+        nz = (nz / newDistPond) * 7.9;
+      }
+
+      // Hard collision guard around all 3 sleeping Triceratops hull spheres so T. rex NEVER walks over it!
+      for (const tc of TRIC_COLLIDERS) {
+        const dxT = nx - tc.x;
+        const dzT = nz - tc.z;
+        const dT = Math.hypot(dxT, dzT);
+        const minClear = tc.r + 2.1;
+        if (dT < minClear && dT > 0.001) {
+          nx = tc.x + (dxT / dT) * minClear;
+          nz = tc.z + (dzT / dT) * minClear;
+        }
+      }
+
+      const ny = getTerrainHeight(nx, nz);
+      pos.set(nx, ny, nz);
+
+      // Subtle pitch alignment to rolling terrain slope
+      const yAhead = getTerrainHeight(nx + fwdX * 1.6, nz + fwdZ * 1.6);
+      const targetSlopePitch = THREE.MathUtils.clamp((ny - yAhead) / 1.6, -0.14, 0.14);
+      trexAI.slopePitch = THREE.MathUtils.lerp(trexAI.slopePitch, targetSlopePitch, 1 - Math.exp(-dt * 6.0));
+      trex.group.rotation.x = trexAI.slopePitch;
+    }
+
+    function getFocusAnchor(target) {
+      if (state.focus === 'bronto') {
+        return target.copy(bronto.group.position).add(new THREE.Vector3(0, 3.6, 0));
+      }
+      if (state.focus === 'trex') {
+        return target.copy(trex.group.position).add(new THREE.Vector3(0, 2.9, 0));
+      }
+      if (state.focus === 'triceratops') {
+        return target.copy(triceratops.group.position).add(new THREE.Vector3(0.5, 1.15, 0.5));
+      }
+      return target
+        .copy(bronto.group.position)
+        .multiplyScalar(0.38)
+        .addScaledVector(trex.group.position, 0.34)
+        .addScaledVector(triceratops.group.position, 0.28)
+        .add(new THREE.Vector3(0, 2.6, 0));
+    }
+
+    function triggerTRexGreet() {
+      state.trexGreetTimer = 2.35;
+      playTRexChirp();
+    }
+
+    function triggerTriceratopsSleepySigh() {
+      ensureAudio();
+      state.tricPeekTimer = 2.6;
+      playTriceratopsSnore(2.4);
+      const snoreWorld = new THREE.Vector3();
+      triceratops.snoreAnchor.getWorldPosition(snoreWorld);
+      spawnSnoreZ(snoreWorld, 1.25);
+      spawnSnoreBreathMist(snoreWorld);
+    }
+
+    // Place Brontosaurus on clearing track & place T. rex on an independent path in clear meadow!
+    updateBrontoRoamTransform(state.roamAngle);
+    {
+      const tx0 = -9.5;
+      const tz0 = 12.8;
+      trex.group.position.set(tx0, getTerrainHeight(tx0, tz0), tz0);
+      trex.group.rotation.y = Math.atan2(9.5 - tx0, 14.5 - tz0);
+      trexAI.targetX = 9.5;
+      trexAI.targetZ = 14.5;
+    }
+    getFocusAnchor(state.prevAnchor);
+
+    // Frame camera nicely so Brontosaurus, roaming T. rex, and sleeping Triceratops are all in view!
+    {
+      const anchor = state.prevAnchor.clone();
+      controls.target.copy(anchor);
+      camera.position.set(anchor.x + 17.5, anchor.y + 4.8, anchor.z + 15.0);
+      controls.update();
+    }
+
+    // UI event bindings
+    document.querySelectorAll('#mode-group button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const prevMode = state.mode;
+        document.querySelectorAll('#mode-group button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.mode = btn.dataset.mode;
+
+        const oldAnchor = getFocusAnchor(new THREE.Vector3());
+
+        if (state.mode === 'graze') {
+          bronto.group.position.set(-2.2, getTerrainHeight(-2.2, 3.2), 3.2);
+          bronto.group.rotation.y = Math.atan2(0.5 - (-2.2), 8.2 - 3.2);
+        } else if (prevMode === 'graze') {
+          updateBrontoRoamTransform(state.roamAngle);
+        }
+
+        const newAnchor = getFocusAnchor(new THREE.Vector3());
+        const delta = newAnchor.clone().sub(oldAnchor);
+        camera.position.add(delta);
+        controls.target.add(delta);
+        state.prevAnchor.copy(newAnchor);
+      });
+    });
+
+    document.getElementById('bellow-btn').addEventListener('click', () => {
+      state.bellowTimer = 2.85;
+      state.trexReplyTimer = 1.15; // Friendly T. rex answers from across the clearing!
+      playSauropodBellow();
+    });
+
+    document.getElementById('greet-btn').addEventListener('click', () => {
+      triggerTRexGreet();
+    });
+
+    const focusBtn = document.getElementById('focus-btn');
+    const FOCUS_ORDER = ['all', 'triceratops', 'trex', 'bronto'];
+    const FOCUS_LABELS = {
+      all: 'Focus: All',
+      triceratops: 'Tricera',
+      trex: 'T. rex',
+      bronto: 'Bronto'
+    };
+    const FOCUS_DIST = { all: 24.0, triceratops: 8.6, trex: 12.8, bronto: 17.0 };
+
+    focusBtn.addEventListener('click', () => {
+      ensureAudio();
+      const nextIdx = (FOCUS_ORDER.indexOf(state.focus) + 1) % FOCUS_ORDER.length;
+      state.focus = FOCUS_ORDER[nextIdx];
+      focusBtn.textContent = FOCUS_LABELS[state.focus];
+
+      const newAnchor = getFocusAnchor(new THREE.Vector3());
+      const viewOffset = camera.position.clone().sub(controls.target);
+      const desiredDist = FOCUS_DIST[state.focus];
+      if (viewOffset.lengthSq() > 0.001) {
+        viewOffset.setLength(desiredDist);
+      }
+      controls.target.copy(newAnchor);
+      camera.position.copy(newAnchor).add(viewOffset);
+      state.prevAnchor.copy(newAnchor);
+      controls.update();
+    });
+
+    const followBtn = document.getElementById('follow-btn');
+    followBtn.addEventListener('click', () => {
+      state.followCam = !state.followCam;
+      followBtn.classList.toggle('active', state.followCam);
+    });
+
+    document.querySelectorAll('#light-group button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#light-group button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        applyLightingPreset(btn.dataset.light);
+      });
+    });
+
+    document.getElementById('speed-slider').addEventListener('input', e => {
+      state.speed = parseFloat(e.target.value);
+    });
+
+    // Click directly on the friendly T. rex (or Brontosaurus) in 3D to interact!
+    const raycaster = new THREE.Raycaster();
+    const pointerDownPos = new THREE.Vector2();
+    const pointerNDC = new THREE.Vector2();
+
+    renderer.domElement.addEventListener('pointerdown', e => {
+      pointerDownPos.set(e.clientX, e.clientY);
+      ensureAudio(); // Unlock ambient gentle Triceratops snoring on first canvas interaction
+    });
+
+    renderer.domElement.addEventListener('pointerup', e => {
+      if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 6) return;
+      pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+
+      if (raycaster.intersectObjects(triceratops.group.children, true).length > 0) {
+        triggerTriceratopsSleepySigh();
+      } else if (raycaster.intersectObjects(trex.group.children, true).length > 0) {
+        triggerTRexGreet();
+      } else if (raycaster.intersectObjects(bronto.group.children, true).length > 0) {
+        state.bellowTimer = 2.85;
+        state.trexReplyTimer = 1.15;
+        playSauropodBellow();
+      }
+    });
+
+    // Hildebrand lateral-sequence quadruped gait phases (LH -> LF -> RH -> RF)
+    const LEG_PHASES = {
+      lb: 0.00,
+      lf: 0.23,
+      rb: 0.50,
+      rf: 0.73
+    };
+    const prevStance = { lb: true, lf: true, rb: true, rf: true };
+    const TREX_LEG_PHASES = { l: 0.0, r: 0.5 };
+    const trexPrevStance = { l: true, r: true };
+    const footWorldTmp = new THREE.Vector3();
+    const anchorTmp = new THREE.Vector3();
+
+    const pelvisBaseY = bronto.pelvis.bone.position.y;
+    const pelvisBaseX = bronto.pelvis.bone.position.x;
+    const trexPelvisBaseY = trex.pelvis.bone.position.y;
+    const trexPelvisBaseX = trex.pelvis.bone.position.x;
+
+    // =========================================================================
+    // 8. MAIN ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      const wantWalk = (state.mode === 'roam' || state.mode === 'walk') ? 1.0 : 0.0;
+      const wantGraze = state.mode === 'graze' ? 1.0 : 0.0;
+      state.walkBlend = THREE.MathUtils.lerp(state.walkBlend, wantWalk, 1 - Math.exp(-dt * 4.5));
+      state.grazeBlend = THREE.MathUtils.lerp(state.grazeBlend, wantGraze, 1 - Math.exp(-dt * 3.5));
+
+      // Sauropod bellow envelope (0..1..0)
+      let bellowEnv = 0;
+      if (state.bellowTimer > 0) {
+        state.bellowTimer = Math.max(0, state.bellowTimer - dt);
+        const p = 1.0 - state.bellowTimer / 2.85;
+        bellowEnv = Math.sin(Math.min(1, p * 3.2) * Math.PI * 0.5) * Math.sin(Math.min(1, (1 - p) * 2.8) * Math.PI * 0.5);
+      }
+
+      // Friendly T. rex automatic cheerful reply after Bronto bellows
+      if (state.trexReplyTimer > 0) {
+        state.trexReplyTimer -= dt;
+        if (state.trexReplyTimer <= 0) {
+          state.trexReplyTimer = -1.0;
+          triggerTRexGreet();
+        }
+      }
+
+      // Friendly T. rex greet / wave envelope (0..1..0)
+      let greetEnv = 0;
+      if (state.trexGreetTimer > 0) {
+        state.trexGreetTimer = Math.max(0, state.trexGreetTimer - dt);
+        const gp = 1.0 - state.trexGreetTimer / 2.35;
+        greetEnv = Math.sin(Math.min(1, gp * 4.0) * Math.PI * 0.5) * Math.sin(Math.min(1, (1 - gp) * 3.0) * Math.PI * 0.5);
+      }
+
+      // Brontosaurus eye blinking
+      state.blinkTimer -= dt;
+      if (state.blinkTimer <= 0) {
+        state.blinkValue = 1.0;
+        state.blinkTimer = 2.6 + Math.random() * 3.8;
+      }
+      if (state.blinkValue > 0) {
+        state.blinkValue = Math.max(0, state.blinkValue - dt * 6.5);
+      }
+      const lidClose = Math.sin(state.blinkValue * Math.PI);
+      for (const lid of bronto.eyelids) {
+        const s = lid.side;
+        lid.upperLid.rotation.z = THREE.MathUtils.lerp(s * 0.44, -s * 0.32, lidClose);
+        lid.lowerLid.rotation.z = THREE.MathUtils.lerp(-s * 0.44, s * 0.32, lidClose);
+      }
+
+      // Friendly T. rex eye blinking
+      state.trexBlinkTimer -= dt;
+      if (state.trexBlinkTimer <= 0) {
+        state.trexBlinkValue = 1.0;
+        state.trexBlinkTimer = 2.1 + Math.random() * 3.2;
+      }
+      if (state.trexBlinkValue > 0) {
+        state.trexBlinkValue = Math.max(0, state.trexBlinkValue - dt * 7.0);
+      }
+      const trexLidClose = Math.sin(state.trexBlinkValue * Math.PI);
+      for (const lid of trex.eyelids) {
+        const s = lid.side;
+        lid.upperLid.rotation.z = THREE.MathUtils.lerp(s * 0.46, -s * 0.34, trexLidClose);
+        lid.lowerLid.rotation.z = THREE.MathUtils.lerp(-s * 0.46, s * 0.34, trexLidClose);
+      }
+
+      // Advance Brontosaurus walk cycle & detouring clearing track
+      const cycleFreq = 0.44 * state.speed;
+      state.walkCycle += dt * cycleFreq * state.walkBlend;
+
+      if (state.mode === 'roam' && state.walkBlend > 0.02) {
+        const prevYaw = bronto.group.rotation.y;
+        const dsDa = updateBrontoRoamTransform(state.roamAngle);
+        const linearSpeed = 1.72 * state.speed * state.walkBlend;
+        const angularSpeed = linearSpeed / dsDa;
+        state.roamAngle = (state.roamAngle + dt * angularSpeed) % (Math.PI * 2);
+        updateBrontoRoamTransform(state.roamAngle);
+        const yawDelta = Math.atan2(
+          Math.sin(bronto.group.rotation.y - prevYaw),
+          Math.cos(bronto.group.rotation.y - prevYaw)
+        );
+        state.brontoTurnRate = THREE.MathUtils.lerp(
+          state.brontoTurnRate,
+          yawDelta / Math.max(dt, 1e-4),
+          1 - Math.exp(-dt * 4.0)
+        );
+      } else {
+        state.brontoTurnRate = THREE.MathUtils.lerp(state.brontoTurnRate, 0, 1 - Math.exp(-dt * 4.0));
+      }
+
+      // Advance Independent Autonomous T. rex AI & stride-matched bipedal cycle
+      updateTRexAutonomousAI(dt);
+      const tw = trexAI.walkBlend;
+      const trexCycleFreq = 0.79 * state.speed;
+      state.trexWalkCycle += dt * trexCycleFreq * tw;
+
+      // Camera follow & shadow frustum tracking
+      getFocusAnchor(anchorTmp);
+      const deltaMove = anchorTmp.clone().sub(state.prevAnchor);
+      if (state.followCam && deltaMove.lengthSq() > 0) {
+        camera.position.add(deltaMove);
+        controls.target.add(deltaMove);
+      }
+      state.prevAnchor.copy(anchorTmp);
+
+      // Keep shadow map centered on clearing so Brontosaurus, roaming T. rex & sleeping Triceratops all cast crisp shadows
+      sunLight.target.position.set(0, 0, 0);
+      sunLight.target.updateMatrixWorld();
+
+      // -----------------------------------------------------------------------
+      // A. BRONTOSAURUS ANIMATION (WITH DETOUR STEERING CURVE)
+      // -----------------------------------------------------------------------
+      const w = state.walkBlend;
+      const g = state.grazeBlend;
+      const phaseRad = state.walkCycle * Math.PI * 2;
+      const bTurn = THREE.MathUtils.clamp(state.brontoTurnRate, -0.5, 0.5);
+
+      const bob = Math.sin(phaseRad * 2.0) * 0.065 * w;
+      const swayX = Math.sin(phaseRad) * 0.075 * w;
+      const breath = Math.sin(elapsed * 1.35) * 0.018;
+
+      bronto.pelvis.bone.position.y = pelvisBaseY + bob - 0.03 * w;
+      bronto.pelvis.bone.position.x = pelvisBaseX + swayX;
+      bronto.pelvis.bone.rotation.z = Math.sin(phaseRad) * 0.028 * w;
+      bronto.pelvis.bone.rotation.y = Math.cos(phaseRad) * 0.032 * w;
+      bronto.pelvis.bone.rotation.x = -0.04 * bellowEnv;
+
+      bronto.spineNodes.forEach((node, idx) => {
+        const lag = (idx + 1) * 0.45;
+        node.bone.rotation.y =
+          Math.sin(phaseRad - lag) * 0.026 * w +
+          bTurn * 0.08 +
+          Math.sin(elapsed * 0.55 + idx * 0.3) * 0.012 * (1 - w);
+        node.bone.rotation.x = breath * (idx === 1 ? 0.8 : -0.4) - bellowEnv * 0.045;
+        const bScale = 1.0 + breath * (idx < 2 ? 0.65 : 0.45) + bellowEnv * 0.025;
+        node.bone.scale.set(bScale, bScale, 1.0);
+      });
+
+      const idleLookYaw = Math.sin(elapsed * 0.42) * 0.055 + Math.sin(elapsed * 0.19) * 0.035;
+      const idlePitch = Math.sin(elapsed * 0.65) * 0.018;
+
+      const grazeCycle = elapsed * 1.6;
+      const grazeReachPitch = -0.055 + Math.sin(grazeCycle) * 0.018;
+      const grazeYaw = Math.sin(elapsed * 0.5) * 0.035;
+
+      bronto.neckNodes.forEach((node, idx) => {
+        const f = (idx + 1) / bronto.neckNodes.length;
+        const walkPitch = Math.sin(phaseRad * 2.0 - idx * 0.38) * 0.022 * w;
+        const walkYaw = Math.sin(phaseRad - idx * 0.32) * 0.024 * w;
+        const bellowArch = bellowEnv * (idx < 4 ? -0.085 : 0.045);
+
+        node.bone.rotation.x = walkPitch + idlePitch * (1 - g) + grazeReachPitch * g + bellowArch;
+        node.bone.rotation.y = walkYaw + bTurn * 0.065 + idleLookYaw * (1 - 0.5 * w) * (1 - g) + grazeYaw * g;
+        node.bone.rotation.z = -node.bone.rotation.y * 0.18 * f;
+      });
+
+      const chew = g * (0.14 + 0.14 * Math.max(0, Math.sin(elapsed * 5.2)));
+      const bellowMouth = bellowEnv * (0.44 + 0.04 * Math.sin(elapsed * 18.0));
+
+      bronto.head.bone.rotation.x =
+        0.05 * Math.sin(elapsed * 0.8) * (1 - g) +
+        g * (-0.08 + Math.sin(elapsed * 2.6) * 0.05) -
+        bellowEnv * 0.18;
+      bronto.head.bone.rotation.y = Math.sin(elapsed * 0.52 + 0.7) * 0.08 * (1 - g);
+      bronto.jaw.bone.rotation.x = Math.max(chew, bellowMouth);
+
+      bronto.tailNodes.forEach((node, idx) => {
+        const amp = 0.028 + idx * 0.015;
+        const waveFreq = w > 0.2 ? phaseRad : elapsed * 1.45;
+        node.bone.rotation.y = Math.sin(waveFreq - idx * 0.58) * amp * (0.75 + 0.45 * w) - bTurn * 0.045;
+        node.bone.rotation.x = Math.cos(waveFreq * 2.0 - idx * 0.5) * 0.012 * (1 + w) + bellowEnv * 0.025;
+      });
+
+      for (const key of Object.keys(bronto.legs)) {
+        const L = bronto.legs[key];
+        const u = (state.walkCycle + LEG_PHASES[key]) % 1.0;
+
+        const strideAmp = L.isFront ? 0.24 : 0.26;
+        let upperRotX = 0;
+        let lowerRotX = 0;
+        let footRotX = 0;
+        const inStance = u < 0.68;
+
+        if (inStance) {
+          const s = u / 0.68;
+          upperRotX = THREE.MathUtils.lerp(-strideAmp, strideAmp, s);
+          const cushion = Math.sin(s * Math.PI) * 0.08;
+          lowerRotX = cushion;
+          footRotX = -(upperRotX + lowerRotX);
+        } else {
+          const sw = (u - 0.68) / 0.32;
+          const smoothSw = sw * sw * (3 - 2 * sw);
+          upperRotX = THREE.MathUtils.lerp(strideAmp, -strideAmp, smoothSw);
+          const lift = Math.sin(sw * Math.PI);
+          lowerRotX = lift * (L.isFront ? 0.46 : 0.42);
+          footRotX = -(upperRotX + lowerRotX) + lift * 0.28;
+        }
+
+        L.upper.bone.rotation.x = upperRotX * w + (L.isFront ? bellowEnv * 0.06 : 0);
+        L.lower.bone.rotation.x = lowerRotX * w;
+        L.foot.bone.rotation.x = footRotX * w;
+
+        if (w > 0.45 && inStance && !prevStance[key]) {
+          bronto.group.updateMatrixWorld(true);
+          L.foot.bone.getWorldPosition(footWorldTmp);
+          footWorldTmp.y = getTerrainHeight(footWorldTmp.x, footWorldTmp.z);
+          spawnFootstepDust(footWorldTmp);
+        }
+        prevStance[key] = inStance;
+      }
+
+      // -----------------------------------------------------------------------
+      // B. INDEPENDENT T. REX BIPEDAL GAIT, TURN BANKING & FRIENDLY PERSONALITY
+      // -----------------------------------------------------------------------
+      const tPhase = state.trexWalkCycle * Math.PI * 2;
+      const tBounce = Math.abs(Math.sin(tPhase)) * 0.115 * tw;
+      const greetBounce = Math.abs(Math.sin(elapsed * 8.5)) * 0.12 * greetEnv;
+      const tSwayX = Math.sin(tPhase) * 0.085 * tw;
+      const tBreath = Math.sin(elapsed * 2.1 + 0.8) * 0.022;
+      const turnBend = THREE.MathUtils.clamp(trexAI.turnRate, -0.9, 0.9);
+
+      trex.pelvis.bone.position.y = trexPelvisBaseY + tBounce - 0.055 * tw + greetBounce - 0.06 * greetEnv;
+      trex.pelvis.bone.position.x = trexPelvisBaseX + tSwayX;
+      trex.pelvis.bone.rotation.z = -Math.sin(tPhase) * 0.042 * tw - turnBend * 0.05;
+      trex.pelvis.bone.rotation.y = Math.cos(tPhase) * 0.050 * tw;
+      // Horizontal seesaw pitch + playful greet bow
+      trex.pelvis.bone.rotation.x = Math.sin(tPhase * 2.0) * 0.024 * tw + 0.08 * greetEnv;
+
+      trex.spineNodes.forEach((node, idx) => {
+        node.bone.rotation.y =
+          -Math.cos(tPhase - idx * 0.35) * 0.032 * tw +
+          turnBend * 0.09 +
+          Math.sin(elapsed * 1.3 + idx) * 0.018 * (1 - tw);
+        node.bone.rotation.x = tBreath * 0.65 + 0.045 * greetEnv;
+        const sc = 1.0 + tBreath * 0.55 + greetEnv * 0.02;
+        node.bone.scale.set(sc, sc, 1.0);
+      });
+
+      // Curious glances when pausing or steering into turns
+      const activeLookYaw = trexAI.lookYaw * (1 - tw) + turnBend * 0.18 + Math.sin(elapsed * 0.62) * 0.08;
+      const greetNeckLift = -0.10 * greetEnv;
+
+      trex.neckNodes.forEach((node, idx) => {
+        const walkNod = Math.sin(tPhase * 2.0 - idx * 0.4) * 0.032 * tw;
+        node.bone.rotation.x = walkNod + tBreath * 0.4 + greetNeckLift;
+        node.bone.rotation.y = activeLookYaw * 0.45 + Math.sin(elapsed * 3.6) * 0.05 * greetEnv;
+      });
+
+      // Curious head tilt + happy open-mouth grin!
+      const curiousTilt = Math.sin(elapsed * 0.95) * 0.11 * (1 - 0.55 * tw) + Math.sin(elapsed * 5.0) * 0.18 * greetEnv;
+      trex.head.bone.rotation.x =
+        -0.03 +
+        Math.sin(tPhase * 2.0 - 0.7) * 0.032 * tw -
+        0.14 * greetEnv;
+      trex.head.bone.rotation.y = activeLookYaw * 0.60 + Math.sin(elapsed * 0.8 + 1.2) * 0.07;
+      trex.head.bone.rotation.z = curiousTilt;
+
+      // Relaxed friendly open-mouth smile showing teeth & tongue, opening wide when chirping!
+      const happyPant = 0.12 + 0.04 * Math.sin(elapsed * 3.6);
+      const chirpOpen = greetEnv * (0.42 + 0.08 * Math.sin(elapsed * 15.0));
+      trex.jaw.bone.rotation.x = Math.max(happyPant, chirpOpen);
+      trex.tongue.rotation.z = Math.sin(elapsed * (greetEnv > 0.1 ? 14.0 : 4.0)) * (0.07 + 0.13 * greetEnv);
+
+      // Heavy Counterbalancing Horizontal Tail + Happy Wag & Turn Trail!
+      const wagSpeed = 3.2 + greetEnv * 5.8;
+      const wagBoost = 1.0 + greetEnv * 1.4 + (1 - tw) * 0.35;
+      trex.tailNodes.forEach((node, idx) => {
+        const amp = (0.026 + idx * 0.018) * wagBoost;
+        const walkCounter = tw * Math.sin(tPhase - idx * 0.42) * (0.028 + idx * 0.010);
+        const happyWag = Math.sin(elapsed * wagSpeed - idx * 0.52) * amp * (1 - 0.50 * tw + 0.85 * greetEnv);
+        // Tail trails opposite the turn direction for realistic counter-steering inertia
+        const turnTrail = -turnBend * (0.045 + idx * 0.008);
+        node.bone.rotation.y = walkCounter + happyWag + turnTrail;
+        node.bone.rotation.x = Math.cos(tPhase * 2.0 - idx * 0.4) * 0.015 * tw + 0.03 * greetEnv;
+      });
+
+      // Tiny Two-Fingered Arms: Subtle Walk Bounce & Enthusiastic Friendly Waving!
+      const passiveWave = Math.max(0, Math.sin(elapsed * 0.85) - 0.62) * 2.4 * (1 - tw);
+      const waveAmt = Math.min(1.0, greetEnv + passiveWave * 0.65);
+
+      for (const key of Object.keys(trex.arms)) {
+        const A = trex.arms[key];
+        const s = A.sideSign;
+        const armPhase = elapsed * 12.0 + (s > 0 ? 0 : 1.3);
+        const walkArmSwing = Math.sin(tPhase + (s > 0 ? Math.PI : 0)) * 0.14 * tw;
+
+        A.upper.bone.rotation.x = walkArmSwing + Math.sin(elapsed * 2.5 + s) * 0.07 - waveAmt * (0.62 + 0.24 * Math.sin(armPhase));
+        A.upper.bone.rotation.z = s * (0.06 + waveAmt * (0.28 + 0.22 * Math.cos(armPhase)));
+        A.lower.bone.rotation.x = -0.18 - waveAmt * (0.45 + 0.28 * Math.sin(armPhase - 0.5));
+        A.hand.bone.rotation.x = Math.sin(armPhase * 1.2) * 0.35 * waveAmt;
+      }
+
+      // Powerful Bipedal Digitigrade Hind Legs (56% stance, 44% swing)
+      for (const key of Object.keys(trex.legs)) {
+        const L = trex.legs[key];
+        const u = (state.trexWalkCycle + TREX_LEG_PHASES[key]) % 1.0;
+        const strideAmp = 0.30;
+        let hipRotX = 0;
+        let kneeRotX = 0;
+        let ankleRotX = 0;
+        let footRotX = 0;
+        const inStance = u < 0.56;
+
+        if (inStance) {
+          const s = u / 0.56;
+          hipRotX = THREE.MathUtils.lerp(-strideAmp, strideAmp, s);
+          kneeRotX = Math.sin(s * Math.PI) * 0.11;
+          ankleRotX = -Math.sin(s * Math.PI) * 0.06;
+          footRotX = -(hipRotX + kneeRotX + ankleRotX);
+        } else {
+          const sw = (u - 0.56) / 0.44;
+          const smoothSw = sw * sw * (3 - 2 * sw);
+          hipRotX = THREE.MathUtils.lerp(strideAmp, -strideAmp, smoothSw);
+          const lift = Math.sin(sw * Math.PI);
+          kneeRotX = lift * 0.54;
+          ankleRotX = -lift * 0.36;
+          footRotX = -(hipRotX + kneeRotX + ankleRotX) + lift * 0.32;
+        }
+
+        const bowKnee = greetEnv * 0.11;
+        L.upper.bone.rotation.x = hipRotX * tw - bowKnee * 0.6;
+        L.lower.bone.rotation.x = kneeRotX * tw + bowKnee;
+        L.ankle.bone.rotation.x = ankleRotX * tw - bowKnee * 0.4;
+        L.foot.bone.rotation.x = footRotX * tw;
+
+        if (tw > 0.45 && inStance && !trexPrevStance[key]) {
+          trex.group.updateMatrixWorld(true);
+          L.foot.bone.getWorldPosition(footWorldTmp);
+          footWorldTmp.y = getTerrainHeight(footWorldTmp.x, footWorldTmp.z);
+          spawnFootstepDust(footWorldTmp);
+        }
+        trexPrevStance[key] = inStance;
+      }
+
+      // -----------------------------------------------------------------------
+      // C. SLEEPING TRICERATOPS GENTLE BREATHING, SNORING & FLOATING "Z"s
+      // -----------------------------------------------------------------------
+      // Peaceful ~4.3s deep sleep respiratory cycle
+      const sleepFreq = 0.232;
+      const sleepCycle = (elapsed * sleepFreq) % 1.0;
+      const sleepRad = sleepCycle * Math.PI * 2;
+      // Smooth asymmetric breath wave: slow deep inhale -> cozy snore exhale
+      const sleepBreath = 0.5 - 0.5 * Math.cos(sleepRad); // 0 -> 1 (peak inhale at 0.5) -> 0
+      const snoreExhale = Math.max(0, Math.sin((sleepCycle - 0.46) * Math.PI * 2));
+
+      // Trigger soft distance-attenuated snore audio once per sleep cycle + staggered floating "Z"s
+      if (sleepCycle < state.snoreCyclePrev) {
+        playTriceratopsSnore(1.0);
+        state.zSpawnStage = 0;
+      }
+      state.snoreCyclePrev = sleepCycle;
+
+      if (sleepCycle > 0.50 && state.zSpawnStage === 0) {
+        state.zSpawnStage = 1;
+        triceratops.snoreAnchor.getWorldPosition(footWorldTmp);
+        spawnSnoreZ(footWorldTmp, 0.80);
+        spawnSnoreBreathMist(footWorldTmp);
+      } else if (sleepCycle > 0.62 && state.zSpawnStage === 1) {
+        state.zSpawnStage = 2;
+        triceratops.snoreAnchor.getWorldPosition(footWorldTmp);
+        spawnSnoreZ(footWorldTmp, 1.05);
+      } else if (sleepCycle > 0.74 && state.zSpawnStage === 2) {
+        state.zSpawnStage = 3;
+        triceratops.snoreAnchor.getWorldPosition(footWorldTmp);
+        spawnSnoreZ(footWorldTmp, 1.28);
+      }
+
+      // Gentle barrel ribcage & belly expansion
+      triceratops.pelvis.bone.position.y = 0.90 + sleepBreath * 0.022;
+      triceratops.spineNodes.forEach((node, idx) => {
+        const expandX = 1.0 + sleepBreath * (idx === 0 ? 0.058 : 0.042);
+        const expandY = 1.0 + sleepBreath * (idx === 0 ? 0.048 : 0.036);
+        node.bone.scale.set(expandX, expandY, 1.0);
+        node.bone.rotation.x = -sleepBreath * 0.018;
+      });
+
+      // Subtle sleepy head/frill rise & soft beak-parting snore vibration
+      const snoreFlutter = snoreExhale * Math.sin(elapsed * 26.0) * 0.008;
+      triceratops.neck.bone.rotation.x = -sleepBreath * 0.025;
+      triceratops.head.bone.rotation.x = 0.06 - sleepBreath * 0.032 + snoreFlutter;
+      triceratops.head.bone.rotation.z = 0.11 + sleepBreath * 0.018;
+      triceratops.jaw.bone.rotation.x = 0.03 + snoreExhale * 0.11 + Math.max(0, snoreFlutter * 2.5);
+
+      // Occasional gentle dreaming tail-tip twitch
+      const dreamTwitch = Math.pow(Math.max(0, Math.sin(elapsed * 0.55)), 8.0) * Math.sin(elapsed * 6.5) * 0.05;
+      triceratops.tailNodes.forEach((node, idx) => {
+        node.bone.rotation.y = sleepBreath * 0.012 + (idx >= 2 ? dreamTwitch * (idx - 1) * 0.45 : 0);
+      });
+
+      // Keep eyes peacefully closed, or half-peek one drowsy eye if user clicked on Triceratops!
+      let peekAmt = 0;
+      if (state.tricPeekTimer > 0) {
+        state.tricPeekTimer = Math.max(0, state.tricPeekTimer - dt);
+        peekAmt = Math.sin((state.tricPeekTimer / 2.6) * Math.PI) * 0.55;
+      }
+      for (const lid of triceratops.eyelids) {
+        const s = lid.side;
+        // Upper-facing eye (s = -1 since rolled +Z onto left flank) peeks drowsily when nudged
+        const openAmt = s < 0 ? peekAmt : peekAmt * 0.25;
+        lid.upperLid.rotation.z = THREE.MathUtils.lerp(-s * 0.30, s * 0.36, openAmt);
+        lid.lowerLid.rotation.z = THREE.MathUtils.lerp(s * 0.30, -s * 0.30, openAmt);
+      }
+
+      // Update rising floating "Z" snore sprites
+      for (let i = snoreZList.length - 1; i >= 0; i--) {
+        const zItem = snoreZList[i];
+        zItem.age += dt;
+        if (zItem.age >= zItem.life) {
+          scene.remove(zItem.sprite);
+          zItem.sprite.material.dispose();
+          snoreZList.splice(i, 1);
+          continue;
+        }
+        const p = zItem.age / zItem.life;
+        zItem.sprite.position.y += dt * 0.52;
+        zItem.sprite.position.x = zItem.baseX + Math.sin(p * Math.PI * 2.2 + zItem.phase) * 0.22;
+        zItem.sprite.position.z = zItem.baseZ + Math.cos(p * Math.PI * 1.8 + zItem.phase) * 0.16;
+        const sc = (0.18 + p * 0.36) * zItem.sizeScale;
+        zItem.sprite.scale.setScalar(sc);
+        zItem.sprite.material.opacity = Math.sin(p * Math.PI) * 0.78;
+      }
+
+      // -----------------------------------------------------------------------
+      // Update Particles & Water Shimmer
+      // -----------------------------------------------------------------------
+      for (let i = dustPuffs.length - 1; i >= 0; i--) {
+        const p = dustPuffs[i];
+        p.age += dt;
+        if (p.age >= p.life) {
+          scene.remove(p.mesh);
+          p.mesh.material.dispose();
+          dustPuffs.splice(i, 1);
+          continue;
+        }
+        const prog = p.age / p.life;
+        p.mesh.position.x += p.vx * dt * (1 - prog * 0.6);
+        p.mesh.position.y += p.vy * dt * (1 - prog * 0.5);
+        p.mesh.position.z += p.vz * dt * (1 - prog * 0.6);
+        const s = 0.65 + prog * 1.45;
+        p.mesh.scale.set(s, s * 0.52, s);
+        p.mesh.material.opacity = 0.42 * (1 - prog) * (1 - prog);
+      }
+
+      const mp = moteGeo.attributes.position;
+      for (let i = 0; i < moteCount; i++) {
+        let y = mp.getY(i) + Math.sin(elapsed * 0.7 + i) * 0.003;
+        let x = mp.getX(i) + Math.cos(elapsed * 0.4 + i * 0.5) * 0.004;
+        mp.setXY(i, x, y);
+      }
+      mp.needsUpdate = true;
+
+      waterMesh.position.y = -0.16 + Math.sin(elapsed * 1.6) * 0.012;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>

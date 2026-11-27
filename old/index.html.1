@@ -1,0 +1,1731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Brontosaurus — Interactive 3D Three.js Scene</title>
+  <style>
+    :root {
+      --panel-bg: rgba(14, 20, 18, 0.76);
+      --panel-border: rgba(196, 218, 184, 0.22);
+      --accent: #a5d67f;
+      --accent-warm: #e8b86d;
+      --text: #eef3ea;
+      --muted: #a6b5a0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f1715;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--text);
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+    }
+
+    .hud-header {
+      position: fixed;
+      top: 20px;
+      left: 24px;
+      z-index: 10;
+      pointer-events: none;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+    }
+
+    .hud-header h1 {
+      font-size: 1.55rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      line-height: 1.15;
+    }
+
+    .hud-header .subtitle {
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-style: italic;
+      margin-top: 3px;
+      letter-spacing: 0.02em;
+    }
+
+    .controls-panel {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+      max-width: calc(100vw - 28px);
+    }
+
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .divider {
+      width: 1px;
+      height: 24px;
+      background: rgba(255, 255, 255, 0.14);
+      margin: 0 4px;
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    button:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.28);
+      transform: translateY(-1px);
+    }
+
+    button.active {
+      background: rgba(165, 214, 127, 0.22);
+      border-color: var(--accent);
+      color: #dff7cb;
+    }
+
+    button.action-btn {
+      background: rgba(232, 184, 109, 0.18);
+      border-color: rgba(232, 184, 109, 0.45);
+      color: #ffe3b8;
+    }
+
+    button.action-btn:hover {
+      background: rgba(232, 184, 109, 0.30);
+      border-color: var(--accent-warm);
+    }
+
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      padding: 0 4px;
+    }
+
+    input[type="range"] {
+      width: 78px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .hint-badge {
+      position: fixed;
+      top: 20px;
+      right: 24px;
+      z-index: 10;
+      font-size: 0.75rem;
+      color: var(--muted);
+      background: var(--panel-bg);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--panel-border);
+      padding: 8px 12px;
+      border-radius: 10px;
+      line-height: 1.45;
+    }
+
+    @media (max-width: 760px) {
+      .hint-badge { display: none; }
+      .divider { display: none; }
+      .controls-panel { bottom: 12px; padding: 8px 10px; gap: 6px; }
+      button { padding: 6px 9px; font-size: 0.75rem; }
+    }
+  </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-header">
+    <h1>Brontosaurus excelsus</h1>
+    <div class="subtitle">Late Jurassic Morrison Formation &bull; Procedural Skinned Three.js Rig</div>
+  </div>
+
+  <div class="hint-badge">
+    Drag to orbit &bull; Scroll to zoom &bull; Right-drag to pan<br />
+    Click <strong>Bellow</strong> for synthesized sauropod call
+  </div>
+
+  <div class="controls-panel">
+    <div class="btn-group" id="mode-group">
+      <button data-mode="roam" class="active">Roam Clearing</button>
+      <button data-mode="walk">Walk in Place</button>
+      <button data-mode="graze">Graze Canopy</button>
+      <button data-mode="idle">Calm Idle</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="btn-group">
+      <button id="bellow-btn" class="action-btn">Bellow</button>
+      <button id="follow-btn" class="active">Follow Cam</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="btn-group" id="light-group">
+      <button data-light="golden" class="active">Golden Hour</button>
+      <button data-light="midday">Midday</button>
+      <button data-light="mist">Dawn Mist</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="slider-wrap">
+      <span>Pace</span>
+      <input id="speed-slider" type="range" min="0.2" max="2.0" step="0.05" value="1.0" />
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. SCENE, RENDERER, CAMERA & LIGHTING
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0xd8b48a, 0.0115);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.25, 260);
+    camera.position.set(13.5, 6.2, 12.5);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.maxPolarAngle = Math.PI * 0.492;
+    controls.minDistance = 4.0;
+    controls.maxDistance = 58.0;
+    controls.target.set(0, 3.6, 0.8);
+
+    // Sky dome shader
+    const skyUniforms = {
+      topColor:    { value: new THREE.Color(0x375d7a) },
+      midColor:    { value: new THREE.Color(0xc98f63) },
+      bottomColor: { value: new THREE.Color(0xecc694) },
+      sunDir:      { value: new THREE.Vector3(0.65, 0.28, -0.70).normalize() },
+      sunColor:    { value: new THREE.Color(0xffe1a8) }
+    };
+
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: skyUniforms,
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 midColor;
+        uniform vec3 bottomColor;
+        uniform vec3 sunDir;
+        uniform vec3 sunColor;
+        varying vec3 vWorldPos;
+        void main() {
+          vec3 dir = normalize(vWorldPos);
+          float h = clamp(dir.y, -0.15, 1.0);
+          vec3 col = mix(bottomColor, midColor, smoothstep(-0.08, 0.22, h));
+          col = mix(col, topColor, smoothstep(0.18, 0.82, h));
+          float sunAmt = max(dot(dir, sunDir), 0.0);
+          col += sunColor * pow(sunAmt, 18.0) * 0.42;
+          col += sunColor * pow(sunAmt, 320.0) * 1.35;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(190, 36, 24), skyMat);
+    scene.add(skyDome);
+
+    // Lights
+    const hemiLight = new THREE.HemisphereLight(0xffe4c4, 0x3f5438, 0.85);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xffcf96, 2.55);
+    sunLight.position.set(28, 19, -26);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 4;
+    sunLight.shadow.camera.far = 95;
+    const sc = 26;
+    sunLight.shadow.camera.left = -sc;
+    sunLight.shadow.camera.right = sc;
+    sunLight.shadow.camera.top = sc;
+    sunLight.shadow.camera.bottom = -sc;
+    sunLight.shadow.bias = -0.00045;
+    sunLight.shadow.normalBias = 0.028;
+    scene.add(sunLight);
+    scene.add(sunLight.target);
+
+    const rimLight = new THREE.DirectionalLight(0x9bc4e2, 0.65);
+    rimLight.position.set(-20, 12, 22);
+    scene.add(rimLight);
+
+    const LIGHTING_PRESETS = {
+      golden: {
+        top: 0x375d7a, mid: 0xc98f63, bottom: 0xecc694, fog: 0xd8b48a, fogDensity: 0.0115,
+        sunPos: [28, 19, -26], sunCol: 0xffcf96, sunInt: 2.55,
+        hemiSky: 0xffe4c4, hemiGnd: 0x3f5438, hemiInt: 0.85, exposure: 1.08
+      },
+      midday: {
+        top: 0x2d6da8, mid: 0x7cb2dc, bottom: 0xcfe4f0, fog: 0xc3dce8, fogDensity: 0.0075,
+        sunPos: [18, 38, 16], sunCol: 0xfff6e5, sunInt: 2.85,
+        hemiSky: 0xd9eeff, hemiGnd: 0x4b633c, hemiInt: 1.05, exposure: 1.0
+      },
+      mist: {
+        top: 0x4b5c6e, mid: 0x8fa3ad, bottom: 0xc6d3d4, fog: 0xbac8c9, fogDensity: 0.0185,
+        sunPos: [-26, 13, -22], sunCol: 0xffdfc2, sunInt: 1.65,
+        hemiSky: 0xcbdbe0, hemiGnd: 0x38493c, hemiInt: 1.0, exposure: 1.12
+      }
+    };
+
+    function applyLightingPreset(name) {
+      const p = LIGHTING_PRESETS[name] || LIGHTING_PRESETS.golden;
+      skyUniforms.topColor.value.setHex(p.top);
+      skyUniforms.midColor.value.setHex(p.mid);
+      skyUniforms.bottomColor.value.setHex(p.bottom);
+      sunLight.position.set(...p.sunPos);
+      skyUniforms.sunDir.value.copy(sunLight.position).normalize();
+      sunLight.color.setHex(p.sunCol);
+      sunLight.intensity = p.sunInt;
+      hemiLight.color.setHex(p.hemiSky);
+      hemiLight.groundColor.setHex(p.hemiGnd);
+      hemiLight.intensity = p.hemiInt;
+      scene.fog.color.setHex(p.fog);
+      scene.fog.density = p.fogDensity;
+      renderer.toneMappingExposure = p.exposure;
+    }
+
+    // =========================================================================
+    // 2. PROCEDURAL SKIN & ENVIRONMENT TEXTURES
+    // =========================================================================
+    function hash2(x, y) {
+      const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+      return n - Math.floor(n);
+    }
+
+    function createSkinTextures() {
+      const size = 512;
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = size;
+      bumpCanvas.height = size;
+      const bCtx = bumpCanvas.getContext('2d');
+      const img = bCtx.createImageData(size, size);
+      const data = img.data;
+
+      // Tileable cellular Voronoi reptile osteoderm/pebble scales + fine skin creases
+      const cells = 34;
+      const pts = [];
+      for (let cy = 0; cy < cells; cy++) {
+        for (let cx = 0; cx < cells; cx++) {
+          pts.push({
+            x: cx + 0.18 + 0.64 * hash2(cx + 3, cy + 7),
+            y: cy + 0.18 + 0.64 * hash2(cx + 19, cy + 41)
+          });
+        }
+      }
+
+      for (let py = 0; py < size; py++) {
+        const gy = (py / size) * cells;
+        const iy = Math.floor(gy);
+        for (let px = 0; px < size; px++) {
+          const gx = (px / size) * cells;
+          const ix = Math.floor(gx);
+
+          let d1 = 99, d2 = 99;
+          for (let oy = -1; oy <= 1; oy++) {
+            for (let ox = -1; ox <= 1; ox++) {
+              const wx = (ix + ox + cells) % cells;
+              const wy = (iy + oy + cells) % cells;
+              const pt = pts[wy * cells + wx];
+              const dx = (ix + ox + (pt.x - wx)) - gx;
+              const dy = (iy + oy + (pt.y - wy)) - gy;
+              const d = Math.sqrt(dx * dx + dy * dy);
+              if (d < d1) {
+                d2 = d1;
+                d1 = d;
+              } else if (d < d2) {
+                d2 = d;
+              }
+            }
+          }
+
+          // Scale dome + crease
+          const edge = Math.min(1.0, (d2 - d1) * 2.8);
+          const dome = Math.pow(edge, 0.55);
+          // Subtle skin folds running circumferentially
+          const wrinkle = 0.5 + 0.5 * Math.sin((py / size) * Math.PI * 28.0 + Math.sin((px / size) * Math.PI * 6.0) * 1.4);
+          const val = Math.floor(Math.max(0, Math.min(255, (dome * 0.78 + wrinkle * 0.22) * 255)));
+
+          const idx = (py * size + px) * 4;
+          data[idx] = val;
+          data[idx + 1] = val;
+          data[idx + 2] = val;
+          data[idx + 3] = 255;
+        }
+      }
+      bCtx.putImageData(img, 0, 0);
+
+      const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+      bumpTex.wrapS = THREE.RepeatWrapping;
+      bumpTex.wrapT = THREE.RepeatWrapping;
+      bumpTex.repeat.set(9, 4);
+
+      return { bumpTex };
+    }
+
+    const { bumpTex } = createSkinTextures();
+
+    // =========================================================================
+    // 3. PREHISTORIC JURASSIC ENVIRONMENT
+    // =========================================================================
+    const POND_CENTER = new THREE.Vector2(0, 0);
+    const POND_RADIUS = 6.2;
+    const ROAM_RADIUS = 13.2;
+
+    function getTerrainHeight(x, z) {
+      const distPond = Math.hypot(x - POND_CENTER.x, z - POND_CENTER.y);
+      // Keep the roaming track (radius ~ 13.2) gentle and flat-ish so giant feet plant cleanly
+      const distTrack = Math.abs(distPond - ROAM_RADIUS);
+      const trackFlatten = THREE.MathUtils.smoothstep(distTrack, 1.4, 5.2);
+
+      // Pond basin depression
+      const pondDepth = -0.82 * (1.0 - THREE.MathUtils.smoothstep(distPond, POND_RADIUS * 0.45, POND_RADIUS + 1.4));
+
+      // Gentle rolling hills further out
+      const outer = THREE.MathUtils.smoothstep(distPond, 16.0, 52.0);
+      const hills = (
+        Math.sin(x * 0.065) * Math.cos(z * 0.065) * 2.4 +
+        Math.sin(x * 0.14 + 1.2) * Math.sin(z * 0.12 - 0.5) * 0.85
+      ) * (0.12 + 0.88 * outer) * trackFlatten;
+
+      return pondDepth + hills;
+    }
+
+    function buildEnvironment() {
+      const envGroup = new THREE.Group();
+
+      // 1. Sculpted vertex-colored terrain
+      const groundGeo = new THREE.PlaneGeometry(180, 180, 150, 150);
+      groundGeo.rotateX(-Math.PI / 2);
+      const gPos = groundGeo.attributes.position;
+      const gCols = new Float32Array(gPos.count * 3);
+
+      const cMud = new THREE.Color(0x5d503c);
+      const cSand = new THREE.Color(0x8c7a56);
+      const cGrass = new THREE.Color(0x4b6437);
+      const cLush = new THREE.Color(0x39522b);
+      const cPath = new THREE.Color(0x6e6346);
+      const tmpCol = new THREE.Color();
+
+      for (let i = 0; i < gPos.count; i++) {
+        const x = gPos.getX(i);
+        const z = gPos.getZ(i);
+        const y = getTerrainHeight(x, z);
+        gPos.setY(i, y);
+
+        const distPond = Math.hypot(x, z);
+        const distTrack = Math.abs(distPond - ROAM_RADIUS);
+        const n = 0.5 + 0.5 * Math.sin(x * 0.35 + Math.cos(z * 0.31) * 2.0);
+
+        if (y < -0.12) {
+          tmpCol.copy(cMud).lerp(cSand, THREE.MathUtils.clamp((y + 0.65) / 0.55, 0, 1));
+        } else {
+          tmpCol.copy(cGrass).lerp(cLush, n);
+          const shoreBlend = 1.0 - THREE.MathUtils.smoothstep(y, -0.12, 0.25);
+          tmpCol.lerp(cSand, shoreBlend * 0.78);
+          const pathBlend = 1.0 - THREE.MathUtils.smoothstep(distTrack, 0.6, 2.5);
+          tmpCol.lerp(cPath, pathBlend * 0.52);
+        }
+
+        gCols[i * 3] = tmpCol.r;
+        gCols[i * 3 + 1] = tmpCol.g;
+        gCols[i * 3 + 2] = tmpCol.b;
+      }
+      groundGeo.setAttribute('color', new THREE.BufferAttribute(gCols, 3));
+      groundGeo.computeVertexNormals();
+
+      const groundMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.94,
+        metalness: 0.0
+      });
+      const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+      groundMesh.receiveShadow = true;
+      envGroup.add(groundMesh);
+
+      // 2. Watering hole with subtle animated ripples
+      const waterGeo = new THREE.CircleGeometry(POND_RADIUS + 0.85, 64);
+      waterGeo.rotateX(-Math.PI / 2);
+      const waterMat = new THREE.MeshPhysicalMaterial({
+        color: 0x3b6a6e,
+        roughness: 0.12,
+        metalness: 0.05,
+        transmission: 0.35,
+        transparent: true,
+        opacity: 0.86,
+        reflectivity: 0.9,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08
+      });
+      const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.position.y = -0.16;
+      waterMesh.receiveShadow = true;
+      envGroup.add(waterMesh);
+
+      // 3. Distant Jurassic mountain silhouettes
+      const mountainMat = new THREE.MeshStandardMaterial({
+        color: 0x5c6d6b,
+        roughness: 0.95,
+        flatShading: true
+      });
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2 + (hash2(i, 9) - 0.5) * 0.28;
+        const dist = 78 + hash2(i, 21) * 28;
+        const h = 14 + hash2(i, 33) * 22;
+        const r = 16 + hash2(i, 45) * 14;
+        const mGeo = new THREE.ConeGeometry(r, h, 7);
+        const mPos = mGeo.attributes.position;
+        for (let v = 0; v < mPos.count; v++) {
+          if (mPos.getY(v) < h * 0.45) {
+            mPos.setX(v, mPos.getX(v) * (0.85 + 0.3 * hash2(v, i)));
+            mPos.setZ(v, mPos.getZ(v) * (0.85 + 0.3 * hash2(i, v)));
+          }
+        }
+        mGeo.computeVertexNormals();
+        const m = new THREE.Mesh(mGeo, mountainMat);
+        m.position.set(Math.cos(ang) * dist, h * 0.38 - 2.0, Math.sin(ang) * dist);
+        m.rotation.y = hash2(i, 77) * Math.PI;
+        envGroup.add(m);
+      }
+
+      // 4. Prehistoric Araucaria / Conifer Trees (tall canopy at grazing height!)
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x523b2a, roughness: 0.92 });
+      const foliageMat1 = new THREE.MeshStandardMaterial({ color: 0x2e4d27, roughness: 0.82, flatShading: true });
+      const foliageMat2 = new THREE.MeshStandardMaterial({ color: 0x3f6331, roughness: 0.80, flatShading: true });
+
+      function createAraucaria(x, z, scale = 1.0) {
+        const tree = new THREE.Group();
+        const y0 = getTerrainHeight(x, z);
+        const h = 8.4 * scale;
+
+        const trunkGeo = new THREE.CylinderGeometry(0.18 * scale, 0.42 * scale, h, 8);
+        trunkGeo.translate(0, h * 0.5, 0);
+        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+        trunk.castShadow = true;
+        trunk.receiveShadow = true;
+        tree.add(trunk);
+
+        // Tiered umbrella branches typical of Jurassic Araucaria
+        const tiers = 5;
+        for (let t = 0; t < tiers; t++) {
+          const frac = t / (tiers - 1);
+          const ty = h * (0.58 + frac * 0.42);
+          const rad = (2.5 - frac * 1.15) * scale;
+          const padGeo = new THREE.ConeGeometry(rad, 0.85 * scale, 9);
+          const pad = new THREE.Mesh(padGeo, t % 2 === 0 ? foliageMat1 : foliageMat2);
+          pad.position.set((hash2(t, x) - 0.5) * 0.25, ty, (hash2(z, t) - 0.5) * 0.25);
+          pad.scale.y = 0.68;
+          pad.castShadow = true;
+          pad.receiveShadow = true;
+          tree.add(pad);
+        }
+
+        tree.position.set(x, y0 - 0.08, z);
+        envGroup.add(tree);
+        return tree;
+      }
+
+      // Hero grazing tree right near the graze station + scenic grove
+      const grazeTree = createAraucaria(0.5, 8.2, 1.02);
+      const treeCoords = [
+        [-19, -12, 1.15], [-23, 6, 0.95], [-16, 20, 1.1], [19, 17, 1.2],
+        [24, -4, 1.05], [18, -19, 0.92], [-7, -23, 1.18], [8, 24, 0.98],
+        [-28, -22, 1.28], [29, 10, 1.15], [-26, 17, 1.0]
+      ];
+      for (const [tx, tz, ts] of treeCoords) {
+        createAraucaria(tx, tz, ts);
+      }
+
+      // 5. Cycads & Tree Ferns
+      const frondMat = new THREE.MeshStandardMaterial({
+        color: 0x4b7734,
+        roughness: 0.72,
+        side: THREE.DoubleSide
+      });
+      const cycadTrunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3928, roughness: 0.95 });
+
+      function createCycad(x, z, scale = 1.0) {
+        const g = new THREE.Group();
+        const y0 = getTerrainHeight(x, z);
+        const stGeo = new THREE.CylinderGeometry(0.22 * scale, 0.30 * scale, 0.95 * scale, 7);
+        stGeo.translate(0, 0.45 * scale, 0);
+        const stem = new THREE.Mesh(stGeo, cycadTrunkMat);
+        stem.castShadow = true;
+        g.add(stem);
+
+        const fronds = 11;
+        for (let f = 0; f < fronds; f++) {
+          const a = (f / fronds) * Math.PI * 2 + hash2(f, x) * 0.3;
+          const fGeo = new THREE.PlaneGeometry(0.38 * scale, 1.85 * scale, 1, 6);
+          const fp = fGeo.attributes.position;
+          for (let k = 0; k < fp.count; k++) {
+            const v = (fp.getY(k) + 0.925 * scale) / (1.85 * scale); // 0..1
+            fp.setY(k, v * 1.45 * scale);
+            fp.setZ(k, Math.pow(v, 1.75) * 1.15 * scale);
+            fp.setX(k, fp.getX(k) * Math.sin(v * Math.PI));
+          }
+          fGeo.computeVertexNormals();
+          const frond = new THREE.Mesh(fGeo, frondMat);
+          frond.position.y = 0.86 * scale;
+          frond.rotation.y = a;
+          frond.castShadow = true;
+          g.add(frond);
+        }
+        g.position.set(x, y0 - 0.05, z);
+        envGroup.add(g);
+      }
+
+      const cycadSpots = [
+        [6.8, 3.2, 0.9], [-7.4, 2.5, 1.05], [-5.8, -6.2, 0.85], [7.5, -5.2, 0.95],
+        [17.2, 4.5, 1.15], [-17.5, -4.0, 1.1], [3.5, -18.2, 1.0], [-11.0, 16.8, 1.2],
+        [13.5, 15.0, 0.9], [-16.2, 11.2, 0.95], [19.5, -10.8, 1.05]
+      ];
+      for (const [cx, cz, cs] of cycadSpots) {
+        createCycad(cx, cz, cs);
+      }
+
+      // 6. Mossy Jurassic Boulders around pond & clearing
+      const rockMat = new THREE.MeshStandardMaterial({
+        color: 0x6c6a61,
+        roughness: 0.90,
+        flatShading: true
+      });
+      const rockSpots = [
+        [6.1, -1.8, 0.75], [5.5, -2.6, 0.45], [-6.4, 1.4, 0.85], [-5.9, 2.4, 0.50],
+        [1.8, -6.7, 0.65], [-18.5, 2.0, 1.45], [20.2, -2.5, 1.3], [-9.2, -19.0, 1.6]
+      ];
+      for (let i = 0; i < rockSpots.length; i++) {
+        const [rx, rz, rs] = rockSpots[i];
+        const rGeo = new THREE.DodecahedronGeometry(rs, 1);
+        const rp = rGeo.attributes.position;
+        for (let k = 0; k < rp.count; k++) {
+          const n = 0.82 + 0.34 * hash2(k + i * 13, i * 7);
+          rp.setXYZ(k, rp.getX(k) * n * 1.2, rp.getY(k) * n * 0.72, rp.getZ(k) * n);
+        }
+        rGeo.computeVertexNormals();
+        const rock = new THREE.Mesh(rGeo, rockMat);
+        rock.position.set(rx, getTerrainHeight(rx, rz) + rs * 0.22, rz);
+        rock.rotation.y = i * 1.1;
+        rock.castShadow = true;
+        rock.receiveShadow = true;
+        envGroup.add(rock);
+      }
+
+      scene.add(envGroup);
+      return { waterMesh, grazeTree };
+    }
+
+    const { waterMesh } = buildEnvironment();
+
+    // =========================================================================
+    // 4. PROCEDURAL SKINNED BRONTOSAURUS RIG & GEOMETRY
+    // =========================================================================
+    // Helper: create bone hierarchy from world rest coordinates (zero rest rotation!)
+    function makeBone(name, worldPos, parentBone, parentWorldPos, boneList) {
+      const bone = new THREE.Bone();
+      bone.name = name;
+      bone.position.set(
+        worldPos[0] - parentWorldPos[0],
+        worldPos[1] - parentWorldPos[1],
+        worldPos[2] - parentWorldPos[2]
+      );
+      parentBone.add(bone);
+      const index = boneList.length;
+      boneList.push(bone);
+      return { bone, index, worldPos };
+    }
+
+    // Universal right-handed lofted skinned tube builder
+    function buildSkinnedLoft({
+      stations,       // [{ pos: [x,y,z], rx, ry, topPinch, bellyDrop, weights: [[boneIdx, w], ...] }]
+      radialSegs = 28,
+      subdivisions = 4,
+      upHint = new THREE.Vector3(0, 1, 0),
+      colorFn         // (u, theta, worldPos, normalApprox) => THREE.Color
+    }) {
+      // Interpolate dense smooth station rings using Catmull-Rom for positions and smoothstep/linear for attributes
+      const pts = stations.map(s => new THREE.Vector3(...s.pos));
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.45);
+      const totalRings = (stations.length - 1) * subdivisions + 1;
+
+      const rings = [];
+      for (let r = 0; r < totalRings; r++) {
+        const u = r / (totalRings - 1);
+        const fIdx = u * (stations.length - 1);
+        const i0 = Math.min(stations.length - 2, Math.floor(fIdx));
+        const i1 = i0 + 1;
+        const frac = fIdx - i0;
+        const smoothT = frac * frac * (3 - 2 * frac);
+
+        const s0 = stations[i0];
+        const s1 = stations[i1];
+
+        const pos = curve.getPoint(u);
+        const tan = curve.getTangent(u).normalize();
+
+        // Orthonormal right-handed frame: e1 x e2 = tan
+        const e1 = new THREE.Vector3().crossVectors(upHint, tan);
+        if (e1.lengthSq() < 1e-5) e1.set(1, 0, 0);
+        e1.normalize();
+        const e2 = new THREE.Vector3().crossVectors(tan, e1).normalize();
+
+        // Blend weights from s0 and s1 and normalize top 4
+        const weightMap = new Map();
+        for (const [bIdx, w] of s0.weights) {
+          weightMap.set(bIdx, (weightMap.get(bIdx) || 0) + w * (1 - smoothT));
+        }
+        for (const [bIdx, w] of s1.weights) {
+          weightMap.set(bIdx, (weightMap.get(bIdx) || 0) + w * smoothT);
+        }
+        const sortedW = [...weightMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+        while (sortedW.length < 4) sortedW.push([0, 0]);
+        const wSum = sortedW.reduce((acc, item) => acc + item[1], 0) || 1;
+        for (const item of sortedW) item[1] /= wSum;
+
+        rings.push({
+          u,
+          pos,
+          tan,
+          e1,
+          e2,
+          rx: THREE.MathUtils.lerp(s0.rx, s1.rx, smoothT),
+          ry: THREE.MathUtils.lerp(s0.ry, s1.ry, smoothT),
+          topPinch: THREE.MathUtils.lerp(s0.topPinch || 0, s1.topPinch || 0, smoothT),
+          bellyDrop: THREE.MathUtils.lerp(s0.bellyDrop || 0, s1.bellyDrop || 0, smoothT),
+          flatBottom: THREE.MathUtils.lerp(s0.flatBottom || 0, s1.flatBottom || 0, smoothT),
+          weights: sortedW
+        });
+      }
+
+      const colsPerRing = radialSegs + 1;
+      const vertCount = totalRings * colsPerRing;
+      const positions = new Float32Array(vertCount * 3);
+      const uvs = new Float32Array(vertCount * 2);
+      const colors = new Float32Array(vertCount * 3);
+      const skinIndices = new Uint16Array(vertCount * 4);
+      const skinWeights = new Float32Array(vertCount * 4);
+
+      const tmpVec = new THREE.Vector3();
+      const tmpNorm = new THREE.Vector3();
+
+      for (let r = 0; r < totalRings; r++) {
+        const ring = rings[r];
+        for (let j = 0; j <= radialSegs; j++) {
+          const vFrac = j / radialSegs;
+          const theta = vFrac * Math.PI * 2;
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+
+          // Anatomical cross-section modulation:
+          // sinT > 0 is dorsal (+e2), sinT < 0 is ventral (-e2)
+          let widthMod = 1.0;
+          if (sinT > 0) {
+            // Slight neural-arch narrowing at the dorsal ridge, broader lower ribcage
+            widthMod -= ring.topPinch * Math.pow(sinT, 1.6);
+          } else {
+            widthMod += ring.topPinch * 0.25 * Math.sin(-sinT * Math.PI);
+          }
+
+          let localX = ring.rx * cosT * widthMod;
+          let localY = ring.ry * sinT;
+
+          if (sinT < 0) {
+            localY -= ring.bellyDrop * Math.pow(-sinT, 1.35);
+            if (ring.flatBottom > 0) {
+              localY = THREE.MathUtils.lerp(localY, -ring.ry * 0.28, ring.flatBottom * Math.pow(-sinT, 0.8));
+            }
+          }
+
+          tmpVec.copy(ring.pos)
+            .addScaledVector(ring.e1, localX)
+            .addScaledVector(ring.e2, localY);
+
+          const idx = r * colsPerRing + j;
+          positions[idx * 3] = tmpVec.x;
+          positions[idx * 3 + 1] = tmpVec.y;
+          positions[idx * 3 + 2] = tmpVec.z;
+
+          uvs[idx * 2] = ring.u * 6.0;
+          uvs[idx * 2 + 1] = vFrac;
+
+          tmpNorm.copy(ring.e1).multiplyScalar(cosT).addScaledVector(ring.e2, sinT).normalize();
+          const col = colorFn(ring.u, theta, tmpVec, tmpNorm);
+          colors[idx * 3] = col.r;
+          colors[idx * 3 + 1] = col.g;
+          colors[idx * 3 + 2] = col.b;
+
+          for (let k = 0; k < 4; k++) {
+            skinIndices[idx * 4 + k] = ring.weights[k][0];
+            skinWeights[idx * 4 + k] = ring.weights[k][1];
+          }
+        }
+      }
+
+      const indices = [];
+      for (let r = 0; r < totalRings - 1; r++) {
+        for (let j = 0; j < radialSegs; j++) {
+          const a = r * colsPerRing + j;
+          const b = a + 1;
+          const c = (r + 1) * colsPerRing + j;
+          const d = c + 1;
+          // Outward CCW winding verified for right-handed (e1 x e2 = tan)
+          indices.push(a, b, d);
+          indices.push(a, d, c);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setIndex(indices);
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+      geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+      geo.computeVertexNormals();
+
+      // Stitch seam normals cleanly between j=0 and j=radialSegs
+      const nAttr = geo.attributes.normal;
+      const nA = new THREE.Vector3();
+      const nB = new THREE.Vector3();
+      for (let r = 0; r < totalRings; r++) {
+        const i0 = r * colsPerRing;
+        const i1 = i0 + radialSegs;
+        nA.fromBufferAttribute(nAttr, i0);
+        nB.fromBufferAttribute(nAttr, i1);
+        nA.add(nB).normalize();
+        nAttr.setXYZ(i0, nA.x, nA.y, nA.z);
+        nAttr.setXYZ(i1, nA.x, nA.y, nA.z);
+      }
+      nAttr.needsUpdate = true;
+
+      return geo;
+    }
+
+    function createBrontosaurus() {
+      const group = new THREE.Group();
+      const bones = [];
+
+      // 1. Build Bone Skeleton (all zero-rotation in rest pose)
+      const root = new THREE.Bone();
+      root.name = 'rigRoot';
+      bones.push(root); // idx 0
+
+      const pelvis = makeBone('pelvis', [0, 3.32, -1.35], root, [0, 0, 0], bones);
+
+      // Torso -> Neck -> Head -> Jaw
+      const spine1 = makeBone('spine1', [0, 3.55, -0.35], pelvis.bone, pelvis.worldPos, bones);
+      const spine2 = makeBone('spine2', [0, 3.60, 0.65],  spine1.bone, spine1.worldPos, bones);
+      const chest  = makeBone('chest',  [0, 3.44, 1.62],  spine2.bone, spine2.worldPos, bones);
+
+      const neck1  = makeBone('neck1',  [0, 3.66, 2.38],  chest.bone,  chest.worldPos,  bones);
+      const neck2  = makeBone('neck2',  [0, 4.14, 3.12],  neck1.bone,  neck1.worldPos,  bones);
+      const neck3  = makeBone('neck3',  [0, 4.82, 3.80],  neck2.bone,  neck2.worldPos,  bones);
+      const neck4  = makeBone('neck4',  [0, 5.60, 4.38],  neck3.bone,  neck3.worldPos,  bones);
+      const neck5  = makeBone('neck5',  [0, 6.36, 4.88],  neck4.bone,  neck4.worldPos,  bones);
+      const neck6  = makeBone('neck6',  [0, 7.00, 5.32],  neck5.bone,  neck5.worldPos,  bones);
+      const head   = makeBone('head',   [0, 7.36, 5.75],  neck6.bone,  neck6.worldPos,  bones);
+      const jaw    = makeBone('jaw',    [0, 7.21, 5.88],  head.bone,   head.worldPos,   bones);
+
+      // Whip-like Tail (8 articulated segments)
+      const tail1  = makeBone('tail1',  [0, 3.22, -2.28], pelvis.bone, pelvis.worldPos, bones);
+      const tail2  = makeBone('tail2',  [0, 2.98, -3.28], tail1.bone,  tail1.worldPos,  bones);
+      const tail3  = makeBone('tail3',  [0, 2.66, -4.35], tail2.bone,  tail2.worldPos,  bones);
+      const tail4  = makeBone('tail4',  [0, 2.32, -5.48], tail3.bone,  tail3.worldPos,  bones);
+      const tail5  = makeBone('tail5',  [0, 2.03, -6.65], tail4.bone,  tail4.worldPos,  bones);
+      const tail6  = makeBone('tail6',  [0, 1.84, -7.85], tail5.bone,  tail5.worldPos,  bones);
+      const tail7  = makeBone('tail7',  [0, 1.76, -9.05], tail6.bone,  tail6.worldPos,  bones);
+      const tail8  = makeBone('tail8',  [0, 1.80, -10.25], tail7.bone, tail7.worldPos,  bones);
+
+      // Four Columnar Legs
+      function makeLegChain(prefix, sideSign, isFront, parentNode) {
+        const x = sideSign * (isFront ? 0.76 : 0.84);
+        const zTop = isFront ? 1.58 : -1.35;
+        const yTop = isFront ? 2.96 : 3.04;
+        const zMid = isFront ? 1.50 : -1.50;
+        const zBot = isFront ? 1.56 : -1.40;
+
+        const upper = makeBone(`${prefix}_upper`, [x, yTop, zTop], parentNode.bone, parentNode.worldPos, bones);
+        const lower = makeBone(`${prefix}_lower`, [x * 1.02, 1.62, zMid], upper.bone, upper.worldPos, bones);
+        const foot  = makeBone(`${prefix}_foot`,  [x * 1.02, 0.36, zBot], lower.bone, lower.worldPos, bones);
+        return { upper, lower, foot, x, isFront, sideSign };
+      }
+
+      const legs = {
+        lf: makeLegChain('lf',  1, true,  chest),
+        rf: makeLegChain('rf', -1, true,  chest),
+        lb: makeLegChain('lb',  1, false, pelvis),
+        rb: makeLegChain('rb', -1, false, pelvis)
+      };
+
+      group.add(root);
+      group.updateMatrixWorld(true);
+
+      const skeleton = new THREE.Skeleton(bones);
+
+      // Shared sauropod hide material
+      const hideMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.78,
+        metalness: 0.03,
+        bumpMap: bumpTex,
+        bumpScale: 0.038
+      });
+
+      // Sauropod hide coloration helper (earthy slate-olive back, mottled bands, warm cream belly)
+      const colDorsal   = new THREE.Color(0x4b5847);
+      const colFlank    = new THREE.Color(0x6b765f);
+      const colBelly    = new THREE.Color(0xb8ae90);
+      const colStripe   = new THREE.Color(0x333d32);
+      const colNeckWarm = new THREE.Color(0x7c8064);
+
+      function bodyColorFn(u, theta, worldPos) {
+        const sinT = Math.sin(theta); // +1 top, -1 bottom
+        const c = new THREE.Color();
+
+        if (sinT >= 0) {
+          c.copy(colFlank).lerp(colDorsal, Math.pow(sinT, 0.75));
+        } else {
+          c.copy(colFlank).lerp(colBelly, Math.pow(-sinT, 0.85));
+        }
+
+        // Subtle warm olive tone along upper neck & face
+        const neckFactor = THREE.MathUtils.smoothstep(u, 0.66, 0.88);
+        c.lerp(colNeckWarm, neckFactor * 0.28 * Math.max(0, 1 - Math.abs(sinT) * 0.5));
+
+        // Organic dappled dorsal banding along tail, back, and neck
+        const bandFreq = u < 0.45 ? 36.0 : 26.0;
+        const band = 0.5 + 0.5 * Math.sin(u * Math.PI * bandFreq + Math.cos(theta * 2.0) * 0.85);
+        const dorsalMask = THREE.MathUtils.smoothstep(sinT, 0.05, 0.75);
+        c.lerp(colStripe, band * dorsalMask * 0.34);
+
+        return c;
+      }
+
+      // 2. Seamless Spine Loft: Tail Tip -> Pelvis -> Barrel Torso -> Sweeping Neck -> Cranium & Upper Snout
+      const spineStations = [
+        { pos: [0, 1.82, -10.65], rx: 0.012, ry: 0.012, weights: [[tail8.index, 1.0]] },
+        { pos: [0, 1.80, -10.25], rx: 0.045, ry: 0.048, weights: [[tail8.index, 0.85], [tail7.index, 0.15]] },
+        { pos: [0, 1.76, -9.05],  rx: 0.095, ry: 0.105, weights: [[tail7.index, 0.75], [tail8.index, 0.12], [tail6.index, 0.13]] },
+        { pos: [0, 1.84, -7.85],  rx: 0.155, ry: 0.175, weights: [[tail6.index, 0.74], [tail7.index, 0.13], [tail5.index, 0.13]] },
+        { pos: [0, 2.03, -6.65],  rx: 0.235, ry: 0.270, topPinch: 0.10, weights: [[tail5.index, 0.74], [tail6.index, 0.13], [tail4.index, 0.13]] },
+        { pos: [0, 2.32, -5.48],  rx: 0.330, ry: 0.390, topPinch: 0.12, weights: [[tail4.index, 0.74], [tail5.index, 0.13], [tail3.index, 0.13]] },
+        { pos: [0, 2.66, -4.35],  rx: 0.440, ry: 0.525, topPinch: 0.14, bellyDrop: 0.05, weights: [[tail3.index, 0.74], [tail4.index, 0.13], [tail2.index, 0.13]] },
+        { pos: [0, 2.98, -3.28],  rx: 0.570, ry: 0.680, topPinch: 0.16, bellyDrop: 0.09, weights: [[tail2.index, 0.72], [tail3.index, 0.14], [tail1.index, 0.14]] },
+        { pos: [0, 3.22, -2.28],  rx: 0.720, ry: 0.860, topPinch: 0.18, bellyDrop: 0.14, weights: [[tail1.index, 0.68], [tail2.index, 0.14], [pelvis.index, 0.18]] },
+
+        // Hips & Massive Barrel Torso
+        { pos: [0, 3.35, -1.35],  rx: 0.940, ry: 1.080, topPinch: 0.20, bellyDrop: 0.20, weights: [[pelvis.index, 0.70], [tail1.index, 0.14], [spine1.index, 0.16]] },
+        { pos: [0, 3.50, -0.35],  rx: 1.220, ry: 1.320, topPinch: 0.22, bellyDrop: 0.36, weights: [[spine1.index, 0.66], [pelvis.index, 0.17], [spine2.index, 0.17]] },
+        { pos: [0, 3.54,  0.65],  rx: 1.210, ry: 1.340, topPinch: 0.22, bellyDrop: 0.34, weights: [[spine2.index, 0.66], [spine1.index, 0.17], [chest.index, 0.17]] },
+        { pos: [0, 3.44,  1.62],  rx: 1.020, ry: 1.200, topPinch: 0.19, bellyDrop: 0.20, weights: [[chest.index, 0.70], [spine2.index, 0.16], [neck1.index, 0.14]] },
+
+        //Thick Muscular Apatosaurine/Brontosaurus Neck Base -> Graceful Taper
+        { pos: [0, 3.66,  2.38],  rx: 0.640, ry: 0.760, topPinch: 0.16, bellyDrop: 0.13, weights: [[neck1.index, 0.68], [chest.index, 0.18], [neck2.index, 0.14]] },
+        { pos: [0, 4.14,  3.12],  rx: 0.490, ry: 0.580, topPinch: 0.14, bellyDrop: 0.09, weights: [[neck2.index, 0.70], [neck1.index, 0.15], [neck3.index, 0.15]] },
+        { pos: [0, 4.82,  3.80],  rx: 0.395, ry: 0.465, topPinch: 0.12, bellyDrop: 0.07, weights: [[neck3.index, 0.70], [neck2.index, 0.15], [neck4.index, 0.15]] },
+        { pos: [0, 5.60,  4.38],  rx: 0.330, ry: 0.385, topPinch: 0.10, bellyDrop: 0.05, weights: [[neck4.index, 0.70], [neck3.index, 0.15], [neck5.index, 0.15]] },
+        { pos: [0, 6.36,  4.88],  rx: 0.280, ry: 0.325, topPinch: 0.08, bellyDrop: 0.04, weights: [[neck5.index, 0.70], [neck4.index, 0.15], [neck6.index, 0.15]] },
+        { pos: [0, 7.00,  5.32],  rx: 0.245, ry: 0.278, topPinch: 0.06, bellyDrop: 0.03, weights: [[neck6.index, 0.72], [neck5.index, 0.14], [head.index, 0.14]] },
+
+        // Cranium -> High Nasal Arch -> Sloping Broad Cropping Snout
+        { pos: [0, 7.36,  5.75],  rx: 0.255, ry: 0.260, topPinch: 0.05, flatBottom: 0.25, weights: [[head.index, 0.86], [neck6.index, 0.14]] },
+        { pos: [0, 7.42,  6.04],  rx: 0.235, ry: 0.245, topPinch: 0.15, flatBottom: 0.78, weights: [[head.index, 1.0]] },
+        { pos: [0, 7.33,  6.34],  rx: 0.205, ry: 0.145, topPinch: 0.04, flatBottom: 0.92, weights: [[head.index, 1.0]] },
+        { pos: [0, 7.28,  6.58],  rx: 0.165, ry: 0.092, flatBottom: 0.95, weights: [[head.index, 1.0]] },
+        { pos: [0, 7.26,  6.68],  rx: 0.015, ry: 0.012, flatBottom: 0.95, weights: [[head.index, 1.0]] }
+      ];
+
+      const bodyGeo = buildSkinnedLoft({
+        stations: spineStations,
+        radialSegs: 32,
+        subdivisions: 5,
+        upHint: new THREE.Vector3(0, 1, 0),
+        colorFn: bodyColorFn
+      });
+
+      const bodyMesh = new THREE.SkinnedMesh(bodyGeo, hideMat);
+      bodyMesh.castShadow = true;
+      bodyMesh.receiveShadow = true;
+      bodyMesh.frustumCulled = false;
+      bodyMesh.bind(skeleton);
+      group.add(bodyMesh);
+
+      // 3. Four Seamless Skinned Columnar Legs + Claws
+      const clawMat = new THREE.MeshStandardMaterial({
+        color: 0x2a2722,
+        roughness: 0.55,
+        metalness: 0.08
+      });
+
+      for (const key of Object.keys(legs)) {
+        const L = legs[key];
+        const parentBoneIdx = L.isFront ? chest.index : pelvis.index;
+        const x = L.x;
+        const zTop = L.isFront ? 1.58 : -1.35;
+        const zMid = L.isFront ? 1.50 : -1.50;
+        const zBot = L.isFront ? 1.56 : -1.40;
+        const rScale = L.isFront ? 0.92 : 1.06;
+
+        const legStations = [
+          // Muscular shoulder/hip blend anchored deep inside body flank
+          { pos: [x * 0.62, L.isFront ? 3.45 : 3.52, zTop], rx: 0.50 * rScale, ry: 0.60 * rScale, weights: [[parentBoneIdx, 0.78], [L.upper.index, 0.22]] },
+          { pos: [x * 0.94, L.isFront ? 2.96 : 3.04, zTop], rx: 0.48 * rScale, ry: 0.56 * rScale, weights: [[parentBoneIdx, 0.32], [L.upper.index, 0.68]] },
+          { pos: [x * 1.00, 2.28, (zTop + zMid) * 0.5],     rx: 0.38 * rScale, ry: 0.43 * rScale, weights: [[L.upper.index, 0.80], [L.lower.index, 0.20]] },
+          { pos: [x * 1.02, 1.62, zMid],                    rx: 0.32 * rScale, ry: 0.35 * rScale, weights: [[L.upper.index, 0.28], [L.lower.index, 0.72]] },
+          { pos: [x * 1.02, 0.94, (zMid + zBot) * 0.5],     rx: 0.28 * rScale, ry: 0.30 * rScale, weights: [[L.lower.index, 0.78], [L.foot.index, 0.22]] },
+          { pos: [x * 1.02, 0.38, zBot],                    rx: 0.31 * rScale, ry: 0.33 * rScale, weights: [[L.lower.index, 0.20], [L.foot.index, 0.80]] },
+          // Broad elephantine cushioned foot pad resting right on y = 0
+          { pos: [x * 1.02, 0.13, zBot + 0.05],             rx: 0.37 * rScale, ry: 0.41 * rScale, weights: [[L.foot.index, 1.0]] },
+          { pos: [x * 1.02, 0.01, zBot + 0.05],             rx: 0.35 * rScale, ry: 0.39 * rScale, weights: [[L.foot.index, 1.0]] },
+          { pos: [x * 1.02, 0.00, zBot + 0.05],             rx: 0.02,          ry: 0.02,          weights: [[L.foot.index, 1.0]] }
+        ];
+
+        const legGeo = buildSkinnedLoft({
+          stations: legStations,
+          radialSegs: 20,
+          subdivisions: 3,
+          upHint: new THREE.Vector3(0, 0, 1), // Tangent points -Y, so Fwd (+Z) gives clean (Side, Front, Down) frame!
+          colorFn: (u) => {
+            const c = new THREE.Color().copy(colFlank);
+            c.lerp(colDorsal, 0.25 * (1 - u));
+            // Dusty earthy lower feet
+            c.lerp(new THREE.Color(0x575042), THREE.MathUtils.smoothstep(u, 0.68, 0.98) * 0.65);
+            return c;
+          }
+        });
+
+        const legMesh = new THREE.SkinnedMesh(legGeo, hideMat);
+        legMesh.castShadow = true;
+        legMesh.receiveShadow = true;
+        legMesh.frustumCulled = false;
+        legMesh.bind(skeleton);
+        group.add(legMesh);
+
+        // Anatomically inspired sauropod claws attached to foot bone
+        const rFoot = 0.36 * rScale;
+        if (L.isFront) {
+          // Sauropod manus: prominent inner thumb claw (pollex) + 3 blunt front nails
+          const thumbClaw = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.22, 7), clawMat);
+          thumbClaw.position.set(-L.sideSign * rFoot * 0.82, -0.24, 0.14);
+          thumbClaw.rotation.set(Math.PI * 0.38, 0, L.sideSign * 0.35);
+          thumbClaw.castShadow = true;
+          L.foot.bone.add(thumbClaw);
+
+          for (let t = -1; t <= 1; t++) {
+            const nail = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), clawMat);
+            nail.scale.set(1.1, 0.75, 1.3);
+            nail.position.set(t * 0.11, -0.31, rFoot * 0.98 + 0.03);
+            L.foot.bone.add(nail);
+          }
+        } else {
+          // Sauropod pes: 3 large curved claws on inner/front digits + 1 outer pad nail
+          const angles = [-0.42, 0.0, 0.38];
+          for (let ci = 0; ci < angles.length; ci++) {
+            const a = angles[ci] * L.sideSign;
+            const claw = new THREE.Mesh(new THREE.ConeGeometry(0.072 - ci * 0.008, 0.25 - ci * 0.02, 7), clawMat);
+            claw.position.set(
+              Math.sin(a) * rFoot * 0.88,
+              -0.29,
+              Math.cos(a) * rFoot * 0.95 + 0.06
+            );
+            claw.rotation.set(Math.PI * 0.44, a * 0.5, -a * 0.25);
+            claw.castShadow = true;
+            L.foot.bone.add(claw);
+          }
+        }
+      }
+
+      // 4. Sculpted Head Details, Eyes, Blinking Eyelids, Nostrils, Hinged Jaw & Peg Teeth
+      // Coordinates below are local to `head.bone` (world rest [0, 7.36, 5.75]) or `jaw.bone` (world rest [0, 7.21, 5.88])
+      const mouthInsideMat = new THREE.MeshStandardMaterial({ color: 0x6f3b3c, roughness: 0.65 });
+      const toothMat = new THREE.MeshStandardMaterial({ color: 0xebe3cc, roughness: 0.35 });
+      const eyeIrisMat = new THREE.MeshPhysicalMaterial({
+        color: 0xc88a2e,
+        roughness: 0.08,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04
+      });
+      const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0d0e0c });
+      const lidMat = new THREE.MeshStandardMaterial({ color: 0x4c5845, roughness: 0.80 });
+      const nostrilMat = new THREE.MeshStandardMaterial({ color: 0x20251e, roughness: 0.9 });
+
+      // Upper palate & peg-like raking premaxillary teeth
+      const upperPalate = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.52), mouthInsideMat);
+      upperPalate.position.set(0, -0.105, 0.58);
+      head.bone.add(upperPalate);
+
+      for (let t = 0; t < 9; t++) {
+        const u = (t / 8) * 2 - 1; // -1..1
+        const tx = u * 0.135;
+        const tz = 0.86 - Math.pow(Math.abs(u), 1.7) * 0.19;
+        const tooth = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.005, 0.048, 5), toothMat);
+        tooth.position.set(tx, -0.115, tz);
+        tooth.rotation.x = 0.16;
+        head.bone.add(tooth);
+      }
+
+      // Elevated diplodocoid nostrils & supraorbital brow ridges
+      const eyelids = [];
+      for (const s of [-1, 1]) {
+        // Brow ridge
+        const brow = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), lidMat);
+        brow.scale.set(0.65, 0.45, 1.55);
+        brow.position.set(s * 0.195, 0.085, 0.26);
+        brow.rotation.z = -s * 0.25;
+        head.bone.add(brow);
+
+        // Nostril rim + cavity on high nasal slope
+        const nostrilRim = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.013, 7, 12), lidMat);
+        nostrilRim.scale.set(0.75, 1.0, 1.45);
+        nostrilRim.position.set(s * 0.088, 0.085, 0.42);
+        nostrilRim.rotation.set(0.45, s * 0.85, 0);
+        head.bone.add(nostrilRim);
+
+        const nostrilHole = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), nostrilMat);
+        nostrilHole.scale.set(0.5, 0.8, 1.2);
+        nostrilHole.position.set(s * 0.085, 0.082, 0.42);
+        head.bone.add(nostrilHole);
+
+        // Eye socket assembly
+        const eyeGroup = new THREE.Group();
+        eyeGroup.position.set(s * 0.205, 0.025, 0.25);
+        eyeGroup.rotation.y = s * 0.22; // Slight forward convergence
+
+        const eyeball = new THREE.Mesh(new THREE.SphereGeometry(0.048, 14, 12), eyeIrisMat);
+        eyeGroup.add(eyeball);
+
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 10), pupilMat);
+        pupil.position.set(s * 0.026, 0, 0.012);
+        pupil.scale.set(0.65, 1.05, 0.85);
+        eyeGroup.add(pupil);
+
+        // Upper & lower blinking eyelids (open around outer +/-X eye axis at rest)
+        const upperLid = new THREE.Mesh(
+          new THREE.SphereGeometry(0.053, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
+          lidMat
+        );
+        upperLid.rotation.z = s * 0.44;
+        eyeGroup.add(upperLid);
+
+        const lowerLid = new THREE.Mesh(
+          new THREE.SphereGeometry(0.052, 12, 8, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52),
+          lidMat
+        );
+        lowerLid.rotation.z = -s * 0.44;
+        eyeGroup.add(lowerLid);
+
+        eyelids.push({ upperLid, lowerLid, side: s });
+        head.bone.add(eyeGroup);
+      }
+
+      // Articulated Lower Jaw (`jaw.bone` at world [0, 7.21, 5.88])
+      const jawStations = [
+        { pos: [0,  0.01, -0.06], rx: 0.195, ry: 0.085, weights: [[0, 1]] },
+        { pos: [0,  0.00,  0.18], rx: 0.185, ry: 0.075, weights: [[0, 1]] },
+        { pos: [0,  0.01,  0.44], rx: 0.165, ry: 0.058, weights: [[0, 1]] },
+        { pos: [0,  0.02,  0.66], rx: 0.140, ry: 0.045, weights: [[0, 1]] },
+        { pos: [0,  0.03,  0.76], rx: 0.015, ry: 0.012, weights: [[0, 1]] }
+      ];
+      const jawLoftGeo = buildSkinnedLoft({
+        stations: jawStations,
+        radialSegs: 18,
+        subdivisions: 3,
+        upHint: new THREE.Vector3(0, 1, 0),
+        colorFn: (u, theta) => {
+          const sinT = Math.sin(theta);
+          return sinT > 0.15 ? new THREE.Color(0x636e56) : new THREE.Color(0xb2a88b);
+        }
+      });
+      // Use standard Mesh on jaw.bone (strip skinning attributes since it moves rigidly with jaw.bone)
+      jawLoftGeo.deleteAttribute('skinIndex');
+      jawLoftGeo.deleteAttribute('skinWeight');
+      const jawMesh = new THREE.Mesh(jawLoftGeo, hideMat);
+      jawMesh.castShadow = true;
+      jawMesh.receiveShadow = true;
+      jaw.bone.add(jawMesh);
+
+      // Fleshy tongue + lower peg teeth
+      const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshStandardMaterial({
+        color: 0x9b5456,
+        roughness: 0.45
+      }));
+      tongue.scale.set(0.95, 0.35, 2.5);
+      tongue.position.set(0, 0.042, 0.38);
+      jaw.bone.add(tongue);
+
+      for (let t = 0; t < 9; t++) {
+        const u = (t / 8) * 2 - 1;
+        const tx = u * 0.12;
+        const tz = 0.70 - Math.pow(Math.abs(u), 1.7) * 0.17;
+        const tooth = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.042, 5), toothMat);
+        tooth.position.set(tx, 0.052, tz);
+        tooth.rotation.x = -0.18;
+        jaw.bone.add(tooth);
+      }
+
+      // 5. Subtle Diplodocid Dorsal Keratinous Spines along Tail, Hips & Neck
+      const spineRidgeMat = new THREE.MeshStandardMaterial({
+        color: 0x364033,
+        roughness: 0.72
+      });
+      const ridgeAttachList = [
+        { node: neck5, count: 3, h: 0.075, rTop: 0.31, span: 0.45 },
+        { node: neck4, count: 3, h: 0.090, rTop: 0.37, span: 0.55 },
+        { node: neck3, count: 3, h: 0.100, rTop: 0.44, span: 0.62 },
+        { node: neck2, count: 3, h: 0.105, rTop: 0.54, span: 0.68 },
+        { node: pelvis, count: 3, h: 0.125, rTop: 1.04, span: 0.80 },
+        { node: tail1, count: 3, h: 0.130, rTop: 0.82, span: 0.82 },
+        { node: tail2, count: 3, h: 0.115, rTop: 0.65, span: 0.85 },
+        { node: tail3, count: 3, h: 0.095, rTop: 0.49, span: 0.88 },
+        { node: tail4, count: 3, h: 0.075, rTop: 0.36, span: 0.88 },
+        { node: tail5, count: 2, h: 0.055, rTop: 0.25, span: 0.70 }
+      ];
+
+      for (const item of ridgeAttachList) {
+        for (let k = 0; k < item.count; k++) {
+          const frac = (k / item.count) - 0.35;
+          const sGeo = new THREE.ConeGeometry(item.h * 0.48, item.h * 1.45, 5);
+          sGeo.scale(0.45, 1.0, 1.35);
+          const sp = new THREE.Mesh(sGeo, spineRidgeMat);
+          sp.position.set(0, item.rTop, frac * item.span);
+          sp.rotation.x = -0.28;
+          sp.castShadow = true;
+          item.node.bone.add(sp);
+        }
+      }
+
+      return {
+        group,
+        pelvis,
+        spineNodes: [spine1, spine2, chest],
+        neckNodes: [neck1, neck2, neck3, neck4, neck5, neck6],
+        head,
+        jaw,
+        tailNodes: [tail1, tail2, tail3, tail4, tail5, tail6, tail7, tail8],
+        legs,
+        eyelids
+      };
+    }
+
+    const bronto = createBrontosaurus();
+    scene.add(bronto.group);
+
+    // =========================================================================
+    // 5. FOOTSTEP DUST, FALLING FOLIAGE & ATMOSPHERIC PARTICLES
+    // =========================================================================
+    const dustPuffs = [];
+    const dustGeo = new THREE.SphereGeometry(0.24, 8, 6);
+    const dustMatBase = new THREE.MeshLambertMaterial({
+      color: 0xa89978,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false
+    });
+
+    function spawnFootstepDust(worldPos) {
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 5) * Math.PI * 2 + Math.random() * 0.6;
+        const m = new THREE.Mesh(dustGeo, dustMatBase.clone());
+        m.position.set(
+          worldPos.x + Math.cos(ang) * 0.32,
+          worldPos.y + 0.08,
+          worldPos.z + Math.sin(ang) * 0.32
+        );
+        const s = 0.55 + Math.random() * 0.45;
+        m.scale.set(s, s * 0.55, s);
+        scene.add(m);
+        dustPuffs.push({
+          mesh: m,
+          vx: Math.cos(ang) * (0.55 + Math.random() * 0.45),
+          vy: 0.28 + Math.random() * 0.25,
+          vz: Math.sin(ang) * (0.55 + Math.random() * 0.45),
+          age: 0,
+          life: 0.95 + Math.random() * 0.35
+        });
+      }
+    }
+
+    // Floating prehistoric pollen / golden dust motes
+    const moteCount = 220;
+    const moteGeo = new THREE.BufferGeometry();
+    const motePositions = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i++) {
+      motePositions[i * 3] = (Math.random() - 0.5) * 48;
+      motePositions[i * 3 + 1] = 0.6 + Math.random() * 11;
+      motePositions[i * 3 + 2] = (Math.random() - 0.5) * 48;
+    }
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
+    const moteMat = new THREE.PointsMaterial({
+      color: 0xffe8b5,
+      size: 0.09,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false
+    });
+    const motes = new THREE.Points(moteGeo, moteMat);
+    scene.add(motes);
+
+    // =========================================================================
+    // 6. SYNTHESIZED WEB AUDIO SAUROPOD BELLOW & FOOTSTEPS
+    // =========================================================================
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function playSauropodBellow() {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const dur = 2.75;
+
+      // Deep resonant dual-oscillator horn/throat call + lowpass formant sweep
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.001, now);
+      master.gain.exponentialRampToValueAtTime(0.32, now + 0.38);
+      master.gain.setValueAtTime(0.30, now + 1.45);
+      master.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      master.connect(ctx.destination);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.Q.setValueAtTime(4.2, now);
+      filter.frequency.setValueAtTime(145, now);
+      filter.frequency.exponentialRampToValueAtTime(360, now + 0.75);
+      filter.frequency.exponentialRampToValueAtTime(130, now + dur);
+      filter.connect(master);
+
+      const osc1 = ctx.createOscillator();
+      osc1.type = 'sawtooth';
+      osc1.frequency.setValueAtTime(58, now);
+      osc1.frequency.exponentialRampToValueAtTime(92, now + 0.68);
+      osc1.frequency.exponentialRampToValueAtTime(74, now + 1.65);
+      osc1.frequency.exponentialRampToValueAtTime(46, now + dur);
+
+      const osc2 = ctx.createOscillator();
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(116.5, now);
+      osc2.frequency.exponentialRampToValueAtTime(183, now + 0.68);
+      osc2.frequency.exponentialRampToValueAtTime(91, now + dur);
+
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(36, now);
+      sub.frequency.exponentialRampToValueAtTime(52, now + 0.7);
+      sub.frequency.exponentialRampToValueAtTime(29, now + dur);
+
+      osc1.connect(filter);
+      osc2.connect(filter);
+      sub.connect(master);
+
+      osc1.start(now);
+      osc2.start(now);
+      sub.start(now);
+      osc1.stop(now + dur + 0.05);
+      osc2.stop(now + dur + 0.05);
+      sub.stop(now + dur + 0.05);
+    }
+
+    // =========================================================================
+    // 7. ANIMATION STATE MACHINE & UI CONTROLS
+    // =========================================================================
+    const state = {
+      mode: 'roam',       // 'roam' | 'walk' | 'graze' | 'idle'
+      followCam: true,
+      speed: 1.0,
+      roamAngle: 0.35,
+      walkCycle: 0,
+      walkBlend: 1.0,
+      grazeBlend: 0.0,
+      bellowTimer: 0.0,
+      blinkTimer: 2.2,
+      blinkValue: 0.0,
+      prevPos: new THREE.Vector3()
+    };
+
+    // Place brontosaurus initially on the scenic clearing track
+    function updateRoamTransform(angle) {
+      const x = Math.cos(angle) * ROAM_RADIUS;
+      const z = Math.sin(angle) * ROAM_RADIUS;
+      const y = getTerrainHeight(x, z);
+      // Tangent direction for CCW travel: (-sin(angle), 0, cos(angle))
+      const tx = -Math.sin(angle);
+      const tz = Math.cos(angle);
+      bronto.group.position.set(x, y, z);
+      bronto.group.rotation.y = Math.atan2(tx, tz);
+    }
+
+    updateRoamTransform(state.roamAngle);
+    state.prevPos.copy(bronto.group.position);
+
+    // Frame camera nicely on initial Brontosaurus position
+    {
+      const p = bronto.group.position;
+      controls.target.set(p.x, p.y + 3.6, p.z);
+      const fwd = new THREE.Vector3(Math.sin(bronto.group.rotation.y), 0, Math.cos(bronto.group.rotation.y));
+      const right = new THREE.Vector3(fwd.z, 0, -fwd.x);
+      camera.position.copy(p)
+        .addScaledVector(fwd, 9.5)
+        .addScaledVector(right, -13.5)
+        .add(new THREE.Vector3(0, 6.2, 0));
+      controls.update();
+    }
+
+    // UI event bindings
+    document.querySelectorAll('#mode-group button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#mode-group button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.mode = btn.dataset.mode;
+
+        if (state.mode === 'graze') {
+          // Move gently next to the hero Araucaria tree so it munches the upper canopy!
+          const prev = bronto.group.position.clone();
+          bronto.group.position.set(-2.2, getTerrainHeight(-2.2, 3.2), 3.2);
+          bronto.group.rotation.y = Math.atan2(0.5 - (-2.2), 8.2 - 3.2);
+          const delta = bronto.group.position.clone().sub(prev);
+          camera.position.add(delta);
+          controls.target.add(delta);
+          state.prevPos.copy(bronto.group.position);
+        }
+      });
+    });
+
+    document.getElementById('bellow-btn').addEventListener('click', () => {
+      state.bellowTimer = 2.85;
+      playSauropodBellow();
+    });
+
+    const followBtn = document.getElementById('follow-btn');
+    followBtn.addEventListener('click', () => {
+      state.followCam = !state.followCam;
+      followBtn.classList.toggle('active', state.followCam);
+    });
+
+    document.querySelectorAll('#light-group button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#light-group button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        applyLightingPreset(btn.dataset.light);
+      });
+    });
+
+    document.getElementById('speed-slider').addEventListener('input', e => {
+      state.speed = parseFloat(e.target.value);
+    });
+
+    // Hildebrand lateral-sequence quadruped gait phases (LH -> LF -> RH -> RF)
+    const LEG_PHASES = {
+      lb: 0.00,
+      lf: 0.23,
+      rb: 0.50,
+      rf: 0.73
+    };
+    const prevStance = { lb: true, lf: true, rb: true, rf: true };
+    const footWorldTmp = new THREE.Vector3();
+
+    const pelvisBaseY = bronto.pelvis.bone.position.y;
+    const pelvisBaseX = bronto.pelvis.bone.position.x;
+
+    // =========================================================================
+    // 8. MAIN ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      const wantWalk = (state.mode === 'roam' || state.mode === 'walk') ? 1.0 : 0.0;
+      const wantGraze = state.mode === 'graze' ? 1.0 : 0.0;
+      state.walkBlend = THREE.MathUtils.lerp(state.walkBlend, wantWalk, 1 - Math.exp(-dt * 4.5));
+      state.grazeBlend = THREE.MathUtils.lerp(state.grazeBlend, wantGraze, 1 - Math.exp(-dt * 3.5));
+
+      // Bellow envelope (0..1..0)
+      let bellowEnv = 0;
+      if (state.bellowTimer > 0) {
+        state.bellowTimer = Math.max(0, state.bellowTimer - dt);
+        const p = 1.0 - state.bellowTimer / 2.85;
+        bellowEnv = Math.sin(Math.min(1, p * 3.2) * Math.PI * 0.5) * Math.sin(Math.min(1, (1 - p) * 2.8) * Math.PI * 0.5);
+      }
+
+      // Eye blinking timer
+      state.blinkTimer -= dt;
+      if (state.blinkTimer <= 0) {
+        state.blinkValue = 1.0;
+        state.blinkTimer = 2.6 + Math.random() * 3.8;
+      }
+      if (state.blinkValue > 0) {
+        state.blinkValue = Math.max(0, state.blinkValue - dt * 6.5);
+      }
+      const lidClose = Math.sin(state.blinkValue * Math.PI);
+      for (const lid of bronto.eyelids) {
+        const s = lid.side;
+        lid.upperLid.rotation.z = THREE.MathUtils.lerp(s * 0.44, -s * 0.32, lidClose);
+        lid.lowerLid.rotation.z = THREE.MathUtils.lerp(-s * 0.44, s * 0.32, lidClose);
+      }
+
+      // Advance walk cycle & world roaming
+      const cycleFreq = 0.44 * state.speed; // Majestic heavy stride
+      state.walkCycle += dt * cycleFreq * state.walkBlend;
+
+      if (state.mode === 'roam' && state.walkBlend > 0.02) {
+        // Stride linear speed matched to leg swing (~ 1.75 units/sec at speed=1) so zero foot sliding!
+        const linearSpeed = 1.72 * state.speed * state.walkBlend;
+        const angularSpeed = linearSpeed / ROAM_RADIUS;
+        state.roamAngle = (state.roamAngle + dt * angularSpeed) % (Math.PI * 2);
+        updateRoamTransform(state.roamAngle);
+      }
+
+      // Camera follow & shadow frustum tracking
+      const deltaMove = bronto.group.position.clone().sub(state.prevPos);
+      if (state.followCam && deltaMove.lengthSq() > 0) {
+        camera.position.add(deltaMove);
+        controls.target.add(deltaMove);
+      }
+      state.prevPos.copy(bronto.group.position);
+
+      sunLight.target.position.copy(bronto.group.position);
+      sunLight.target.updateMatrixWorld();
+
+      // -----------------------------------------------------------------------
+      // Pelvis & Torso Breathing / Weight Shift
+      // -----------------------------------------------------------------------
+      const w = state.walkBlend;
+      const g = state.grazeBlend;
+      const phaseRad = state.walkCycle * Math.PI * 2;
+
+      const bob = Math.sin(phaseRad * 2.0) * 0.065 * w;
+      const swayX = Math.sin(phaseRad) * 0.075 * w;
+      const breath = Math.sin(elapsed * 1.35) * 0.018;
+
+      bronto.pelvis.bone.position.y = pelvisBaseY + bob - 0.03 * w;
+      bronto.pelvis.bone.position.x = pelvisBaseX + swayX;
+      bronto.pelvis.bone.rotation.z = Math.sin(phaseRad) * 0.028 * w;
+      bronto.pelvis.bone.rotation.y = Math.cos(phaseRad) * 0.032 * w;
+      bronto.pelvis.bone.rotation.x = -0.04 * bellowEnv;
+
+      // Spine breathing & subtle lateral undulation
+      bronto.spineNodes.forEach((node, idx) => {
+        const lag = (idx + 1) * 0.45;
+        node.bone.rotation.y = Math.sin(phaseRad - lag) * 0.026 * w + Math.sin(elapsed * 0.55 + idx * 0.3) * 0.012 * (1 - w);
+        node.bone.rotation.x = breath * (idx === 1 ? 0.8 : -0.4) - bellowEnv * 0.045;
+        const bScale = 1.0 + breath * (idx < 2 ? 0.65 : 0.45) + bellowEnv * 0.025;
+        node.bone.scale.set(bScale, bScale, 1.0);
+      });
+
+      // -----------------------------------------------------------------------
+      // Sweeping Articulated Neck, Head & Jaw
+      // -----------------------------------------------------------------------
+      const idleLookYaw = Math.sin(elapsed * 0.42) * 0.055 + Math.sin(elapsed * 0.19) * 0.035;
+      const idlePitch = Math.sin(elapsed * 0.65) * 0.018;
+
+      // Grazing reaches high into the conifer foliage & gently pulls leaves
+      const grazeCycle = elapsed * 1.6;
+      const grazeReachPitch = -0.055 + Math.sin(grazeCycle) * 0.018;
+      const grazeYaw = Math.sin(elapsed * 0.5) * 0.035;
+
+      bronto.neckNodes.forEach((node, idx) => {
+        const f = (idx + 1) / bronto.neckNodes.length;
+        const walkPitch = Math.sin(phaseRad * 2.0 - idx * 0.38) * 0.022 * w;
+        const walkYaw = Math.sin(phaseRad - idx * 0.32) * 0.024 * w;
+
+        // Bellow S-curve arch: lower neck rises steeply (-X rot raises +Z/+Y forward-up!), upper neck levels forward
+        const bellowArch = bellowEnv * (idx < 4 ? -0.085 : 0.045);
+
+        node.bone.rotation.x = walkPitch + idlePitch * (1 - g) + grazeReachPitch * g + bellowArch;
+        node.bone.rotation.y = walkYaw + idleLookYaw * (1 - 0.5 * w) * (1 - g) + grazeYaw * g;
+        node.bone.rotation.z = -node.bone.rotation.y * 0.18 * f;
+      });
+
+      // Head & Jaw articulation
+      const chew = g * (0.14 + 0.14 * Math.max(0, Math.sin(elapsed * 5.2)));
+      const bellowMouth = bellowEnv * (0.44 + 0.04 * Math.sin(elapsed * 18.0));
+
+      bronto.head.bone.rotation.x =
+        0.05 * Math.sin(elapsed * 0.8) * (1 - g) +
+        g * (-0.08 + Math.sin(elapsed * 2.6) * 0.05) -
+        bellowEnv * 0.18;
+      bronto.head.bone.rotation.y = Math.sin(elapsed * 0.52 + 0.7) * 0.08 * (1 - g);
+      bronto.jaw.bone.rotation.x = Math.max(chew, bellowMouth);
+
+      // -----------------------------------------------------------------------
+      // Traveling Whip-Wave Tail
+      // -----------------------------------------------------------------------
+      bronto.tailNodes.forEach((node, idx) => {
+        const amp = 0.028 + idx * 0.015;
+        const waveFreq = w > 0.2 ? phaseRad : elapsed * 1.45;
+        node.bone.rotation.y = Math.sin(waveFreq - idx * 0.58) * amp * (0.75 + 0.45 * w);
+        node.bone.rotation.x = Math.cos(waveFreq * 2.0 - idx * 0.5) * 0.012 * (1 + w) + bellowEnv * 0.025;
+      });
+
+      // -----------------------------------------------------------------------
+      // Four Columnar Legs (Hildebrand Quadruped Stride + Ground Contact Dust)
+      // -----------------------------------------------------------------------
+      for (const key of Object.keys(bronto.legs)) {
+        const L = bronto.legs[key];
+        const u = (state.walkCycle + LEG_PHASES[key]) % 1.0;
+
+        // Stance occupies 68% of cycle (u in [0, 0.68]), swing occupies 32% (u in [0.68, 1.0])
+        // Remember: +X rotation swings downward-hanging leg BACKWARD (-Z); -X swings FORWARD (+Z)
+        const strideAmp = L.isFront ? 0.24 : 0.26;
+        let upperRotX = 0;
+        let lowerRotX = 0;
+        let footRotX = 0;
+        const inStance = u < 0.68;
+
+        if (inStance) {
+          const s = u / 0.68; // 0 (touchdown front) -> 1 (toe-off back)
+          upperRotX = THREE.MathUtils.lerp(-strideAmp, strideAmp, s);
+          // Subtle weight-acceptance knee cushion right after touchdown
+          const cushion = Math.sin(s * Math.PI) * 0.08;
+          lowerRotX = cushion;
+          footRotX = -(upperRotX + lowerRotX);
+        } else {
+          const sw = (u - 0.68) / 0.32; // 0 -> 1 swing forward
+          const smoothSw = sw * sw * (3 - 2 * sw);
+          upperRotX = THREE.MathUtils.lerp(strideAmp, -strideAmp, smoothSw);
+          const lift = Math.sin(sw * Math.PI);
+          lowerRotX = lift * (L.isFront ? 0.46 : 0.42);
+          footRotX = -(upperRotX + lowerRotX) + lift * 0.28;
+        }
+
+        // Blend with calm standing / bellow stance
+        L.upper.bone.rotation.x = upperRotX * w + (L.isFront ? bellowEnv * 0.06 : 0);
+        L.lower.bone.rotation.x = lowerRotX * w;
+        L.foot.bone.rotation.x = footRotX * w;
+
+        // Trigger dust puff when heavy foot transitions from swing -> stance
+        if (w > 0.45 && inStance && !prevStance[key]) {
+          bronto.group.updateMatrixWorld(true);
+          L.foot.bone.getWorldPosition(footWorldTmp);
+          footWorldTmp.y = getTerrainHeight(footWorldTmp.x, footWorldTmp.z);
+          spawnFootstepDust(footWorldTmp);
+        }
+        prevStance[key] = inStance;
+      }
+
+      // -----------------------------------------------------------------------
+      // Update Particles & Water Shimmer
+      // -----------------------------------------------------------------------
+      for (let i = dustPuffs.length - 1; i >= 0; i--) {
+        const p = dustPuffs[i];
+        p.age += dt;
+        if (p.age >= p.life) {
+          scene.remove(p.mesh);
+          p.mesh.material.dispose();
+          dustPuffs.splice(i, 1);
+          continue;
+        }
+        const prog = p.age / p.life;
+        p.mesh.position.x += p.vx * dt * (1 - prog * 0.6);
+        p.mesh.position.y += p.vy * dt * (1 - prog * 0.5);
+        p.mesh.position.z += p.vz * dt * (1 - prog * 0.6);
+        const s = 0.65 + prog * 1.45;
+        p.mesh.scale.set(s, s * 0.52, s);
+        p.mesh.material.opacity = 0.42 * (1 - prog) * (1 - prog);
+      }
+
+      const mp = moteGeo.attributes.position;
+      for (let i = 0; i < moteCount; i++) {
+        let y = mp.getY(i) + Math.sin(elapsed * 0.7 + i) * 0.003;
+        let x = mp.getX(i) + Math.cos(elapsed * 0.4 + i * 0.5) * 0.004;
+        mp.setXY(i, x, y);
+      }
+      mp.needsUpdate = true;
+
+      waterMesh.position.y = -0.16 + Math.sin(elapsed * 1.6) * 0.012;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>
